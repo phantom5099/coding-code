@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Effect, Exit, Fiber, Layer, ManagedRuntime } from 'effect';
-import { askUserTool } from '@codingcode/self';
-import { AskWaitService, type AskAnswer } from '@codingcode/askuser';
-import { AskWaitLayer } from '@codingcode/askuser';
+import { askUserTool, AskWaitService, AskWaitLayer, type AskAnswer } from '@codingcode/askuser';
 import { EventSinkService } from '@codingcode/sink';
 import type { FrameBody } from '@codingcode/sink';
 

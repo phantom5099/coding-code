@@ -10,7 +10,6 @@
     { "path": "../util" },
     { "path": "../sandbox" },
     { "path": "../hook" },
-    { "path": "../sink" },
     { "path": "../model" },
     { "path": "../mcp" },
     { "path": "../session" }

@@ -1,7 +1,10 @@
 import type { TodoItem } from '@codingcode/todo';
 import type { TokenUsage } from '@codingcode/model';
 import type { StoredPart } from '@codingcode/session';
+import type { ToolOutcome } from '@codingcode/tool';
 import type { ApprovalAction, ErrorCode } from '@codingcode/util';
+
+export type { ToolOutcome };
 
 export type FrameErrorCode = ErrorCode | (string & {});
 
@@ -27,11 +30,6 @@ export type Transition =
   | { readonly to: 'executing'; readonly responded?: ResponseMeta }
   | { readonly to: 'compress' }
   | EndTransition;
-
-export type ToolOutcome =
-  | { readonly status: 'ok'; readonly output: string }
-  | { readonly status: 'error'; readonly output: string }
-  | { readonly status: 'denied'; readonly reason: string };
 
 export type AskQuestionType = 'single' | 'multiple' | 'text';
 export type SubagentLifecycleStatus = 'spawned' | 'completed' | 'failed';

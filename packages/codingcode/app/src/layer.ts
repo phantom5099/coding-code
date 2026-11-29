@@ -7,14 +7,13 @@ import { McpLayer } from '@codingcode/mcp';
 import { CheckpointLayer } from '@codingcode/checkpoint';
 import { ApprovalLayer, ApprovalWaitLayer } from '@codingcode/approval';
 import { EventSinkLayer } from '@codingcode/sink';
-import { TodoLayer } from '@codingcode/todo';
-import { AskWaitLayer } from '@codingcode/askuser';
+import { TODO_TOOLS, TodoLayer } from '@codingcode/todo';
+import { ASKUSER_TOOLS, AskWaitLayer } from '@codingcode/askuser';
 import { SessionLayer } from '@codingcode/session';
 import { ToolExecutorLayer, makeToolRegistryLayer } from '@codingcode/tool';
 import { FS_TOOLS } from '@codingcode/fs';
 import { BASH_TOOLS } from '@codingcode/bash';
 import { WEB_TOOLS } from '@codingcode/web';
-import { SELF_TOOLS } from '@codingcode/self';
 import { ContextLayer } from '@codingcode/context';
 import { MemoryLayer } from '@codingcode/memory';
 import { AgentLayer, ToolEnvLayer } from '@codingcode/agent';
@@ -48,7 +47,8 @@ const ToolRegistryWithTools = makeToolRegistryLayer([
   ...FS_TOOLS,
   ...BASH_TOOLS,
   ...WEB_TOOLS,
-  ...SELF_TOOLS,
+  ...TODO_TOOLS,
+  ...ASKUSER_TOOLS,
   ...SUBAGENT_TOOLS,
 ]);
 const ToolExecutorWithDeps = ToolExecutorLayer.pipe(

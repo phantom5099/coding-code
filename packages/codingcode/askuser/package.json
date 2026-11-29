@@ -7,6 +7,9 @@
   },
   "dependencies": {
     "@codingcode/util": "workspace:*",
-    "effect": "^3.21.2"
+    "@codingcode/sink": "workspace:*",
+    "@codingcode/tool": "workspace:*",
+    "effect": "^3.21.2",
+    "zod": "^4.4.3"
   }
 }

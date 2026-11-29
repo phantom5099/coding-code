@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Effect } from 'effect';
-import { todoWriteTool, todoReadTool } from '@codingcode/self';
-import { TodoLayer } from '@codingcode/todo';
-import type { TodoItem } from '@codingcode/todo';
+import { todoWriteTool, todoReadTool, TodoLayer, type TodoItem } from '@codingcode/todo';
 
 const tool = todoWriteTool;
 

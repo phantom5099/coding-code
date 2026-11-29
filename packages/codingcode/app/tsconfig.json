@@ -28,7 +28,6 @@
     { "path": "../fs" },
     { "path": "../bash" },
     { "path": "../web" },
-    { "path": "../self" },
     { "path": "../approval" },
     { "path": "../agent" },
     { "path": "../subagent" },

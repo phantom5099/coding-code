@@ -9,7 +9,6 @@
     "@codingcode/util": "workspace:*",
     "@codingcode/sandbox": "workspace:*",
     "@codingcode/hook": "workspace:*",
-    "@codingcode/sink": "workspace:*",
     "@codingcode/model": "workspace:*",
     "@codingcode/mcp": "workspace:*",
     "@codingcode/session": "workspace:*",

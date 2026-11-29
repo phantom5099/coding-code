@@ -7,6 +7,8 @@
   },
   "include": ["src/**/*.ts"],
   "references": [
-    { "path": "../util" }
+    { "path": "../util" },
+    { "path": "../sink" },
+    { "path": "../tool" }
   ]
 }

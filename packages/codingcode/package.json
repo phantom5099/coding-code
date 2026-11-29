@@ -26,7 +26,6 @@
     "@codingcode/fs": "workspace:*",
     "@codingcode/bash": "workspace:*",
     "@codingcode/web": "workspace:*",
-    "@codingcode/self": "workspace:*",
     "@codingcode/approval": "workspace:*",
     "@codingcode/agent": "workspace:*",
     "@codingcode/subagent": "workspace:*",

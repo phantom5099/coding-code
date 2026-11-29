@@ -3,7 +3,6 @@ import { Effect } from 'effect';
 import type { AgentError, PermissionMode } from '@codingcode/util';
 import type { ToolCall, ToolDescription } from '@codingcode/model';
 import type { SessionLocator, SessionRef } from '@codingcode/session';
-import type { ToolOutcome } from '@codingcode/sink';
 import type {
   SandboxConfig,
   SandboxEscalationRequest,
@@ -12,6 +11,11 @@ import type {
 } from '@codingcode/sandbox';
 
 export type { ToolApprovalMetadata };
+
+export type ToolOutcome =
+  | { readonly status: 'ok'; readonly output: string }
+  | { readonly status: 'error'; readonly output: string }
+  | { readonly status: 'denied'; readonly reason: string };
 
 export interface ToolDefinition<R = never, TArgs = unknown> {
   name: string;

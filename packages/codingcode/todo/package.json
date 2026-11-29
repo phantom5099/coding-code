@@ -6,6 +6,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "effect": "^3.21.2"
+    "@codingcode/util": "workspace:*",
+    "@codingcode/tool": "workspace:*",
+    "effect": "^3.21.2",
+    "zod": "^4.4.3"
   }
 }

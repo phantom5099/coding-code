@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { defineTool } from '@codingcode/tool';
 import { AgentError } from '@codingcode/util';
 import { EventSinkService, type AskQuestionType } from '@codingcode/sink';
-import { AskWaitService, type AskAnswer } from '@codingcode/askuser';
+import { AskWaitService, type AskAnswer } from '../port.js';
 
 const askUserSchema = z.object({
   questiontype: z.enum(['single', 'multiple', 'text']),

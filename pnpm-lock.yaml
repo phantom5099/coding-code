@@ -146,9 +146,6 @@ importers:
       '@codingcode/scheduler':
         specifier: workspace:*
         version: link:scheduler
-      '@codingcode/self':
-        specifier: workspace:*
-        version: link:self
       '@codingcode/session':
         specifier: workspace:*
         version: link:session
@@ -290,9 +287,6 @@ importers:
       '@codingcode/scheduler':
         specifier: workspace:*
         version: link:../scheduler
-      '@codingcode/self':
-        specifier: workspace:*
-        version: link:../self
       '@codingcode/session':
         specifier: workspace:*
         version: link:../session
@@ -356,12 +350,21 @@ importers:
 
   packages/codingcode/askuser:
     dependencies:
+      '@codingcode/sink':
+        specifier: workspace:*
+        version: link:../sink
+      '@codingcode/tool':
+        specifier: workspace:*
+        version: link:../tool
       '@codingcode/util':
         specifier: workspace:*
         version: link:../util
       effect:
         specifier: ^3.21.2
         version: 3.21.2
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
 
   packages/codingcode/bash:
     dependencies:
@@ -630,30 +633,6 @@ importers:
         specifier: ^2.9.0
         version: 2.9.0
 
-  packages/codingcode/self:
-    dependencies:
-      '@codingcode/askuser':
-        specifier: workspace:*
-        version: link:../askuser
-      '@codingcode/sink':
-        specifier: workspace:*
-        version: link:../sink
-      '@codingcode/todo':
-        specifier: workspace:*
-        version: link:../todo
-      '@codingcode/tool':
-        specifier: workspace:*
-        version: link:../tool
-      '@codingcode/util':
-        specifier: workspace:*
-        version: link:../util
-      effect:
-        specifier: ^3.21.2
-        version: 3.21.2
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
-
   packages/codingcode/session:
     dependencies:
       '@codingcode/model':
@@ -677,6 +656,9 @@ importers:
       '@codingcode/todo':
         specifier: workspace:*
         version: link:../todo
+      '@codingcode/tool':
+        specifier: workspace:*
+        version: link:../tool
       '@codingcode/util':
         specifier: workspace:*
         version: link:../util
@@ -743,9 +725,18 @@ importers:
 
   packages/codingcode/todo:
     dependencies:
+      '@codingcode/tool':
+        specifier: workspace:*
+        version: link:../tool
+      '@codingcode/util':
+        specifier: workspace:*
+        version: link:../util
       effect:
         specifier: ^3.21.2
         version: 3.21.2
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
 
   packages/codingcode/tool:
     dependencies:
@@ -764,9 +755,6 @@ importers:
       '@codingcode/session':
         specifier: workspace:*
         version: link:../session
-      '@codingcode/sink':
-        specifier: workspace:*
-        version: link:../sink
       '@codingcode/util':
         specifier: workspace:*
         version: link:../util
@@ -2228,6 +2216,7 @@ packages:
   '@testing-library/jest-dom@6.10.0':
     resolution: {integrity: sha512-HQwu0KaB2zyT0iLzBL+8CLyZDL3KlZlZJ+2iyc9uCUnlJVskJU/UlPuVCyIPhtukjPQdT2QNoR5nCP5FqTmmDQ==}
     engines: {node: '>=22', npm: '>=6', yarn: '>=1'}
+    deprecated: Incorrect minor release with breaking changes (Node >=22 and required @testing-library/dom peer). Use 6.9.1 for the 6.x line, or upgrade to 7.0.0.
     peerDependencies:
       '@testing-library/dom': '>=10 <11'
 
@@ -2458,6 +2447,7 @@ packages:
   '@xmldom/xmldom@0.9.10':
     resolution: {integrity: sha512-A9gOqLdi6cV4ibazAjcQufGj0B1y/vDqYrcuP6d/6x8P27gRS8643Dj9o1dEKtB6O7fwxb2FgBmJS2mX7gpvdw==}
     engines: {node: '>=14.6'}
+    deprecated: this version has critical issues, please update to the latest version
 
   abbrev@1.0.3:
     resolution: {integrity: sha512-s07HMJf6O5iTLVDx9cH7c9VbOdrmzxE+AzWz9CPi94zVNBQQA3jIwIZKTrHQj4dGR1T/MdwMnVJzSpjaVEXtXw==}
@@ -4827,6 +4817,7 @@ packages:
   tar@6.1.12:
     resolution: {integrity: sha512-jU4TdemS31uABHd+Lt5WEYJuzn+TJTCBLljvIAHZOz6M9Os5pJ4dD+vRFLxPa/n3T0iEFzpi+0x1UfuDZYbRMw==}
     engines: {node: '>=10'}
+    deprecated: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   temp-file@3.4.0:
     resolution: {integrity: sha512-C5tjlC/HCtVUOi3KWVokd4vHVViOmGjtLwIh4MuzPo/nMYTV/p1urt3RnMz2IWXDdKEGJH3k5+KPxtqRsUYGtg==}
@@ -5873,7 +5864,7 @@ snapshots:
   '@isaacs/cliui@8.0.2':
     dependencies:
       string-width: 5.1.2
-      string-width-cjs: string-width@4.2.0
+      string-width-cjs: string-width@4.2.3
       strip-ansi: 7.2.0
       strip-ansi-cjs: strip-ansi@6.0.1
       wrap-ansi: 8.1.0

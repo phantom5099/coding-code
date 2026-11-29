@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
-import { TodoService, formatTodoPlan } from '@codingcode/todo';
+import { TodoService, formatTodoPlan } from '../port.js';
 
 const emptySchema = z.object({});
 

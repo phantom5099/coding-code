@@ -2,12 +2,7 @@ import { z } from 'zod';
 import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
-import {
-  TodoService,
-  formatTodoPlan,
-  TODO_MAX_ITEMS,
-  TODO_MAX_STEP_LEN,
-} from '@codingcode/todo';
+import { TodoService, formatTodoPlan, TODO_MAX_ITEMS, TODO_MAX_STEP_LEN } from '../port.js';
 
 const todoSchema = z.object({
   plan: z
