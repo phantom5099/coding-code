@@ -11,7 +11,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  outfile: resolve(root, 'dist/cli.bundle.js'),
+  outfile: resolve(root, 'dist/cli.bundle.cjs'),
   // pino-pretty 仅在开发模式使用，生产模式不会加载
   external: ['pino-pretty'],
   splitting: false,
@@ -25,4 +25,4 @@ await build({
   },
 });
 
-console.log('Backend bundle written to dist/cli.bundle.js');
+console.log('Backend bundle written to dist/cli.bundle.cjs');

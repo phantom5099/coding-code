@@ -12,10 +12,10 @@ files:
 
 # 后端打包为单文件 bundle，通过 extraResources 放入安装包
 extraResources:
-  - from: ../codingcode/dist/cli.bundle.js
-    to: backend/cli.bundle.js
-  - from: ../codingcode/dist/cli.bundle.js.map
-    to: backend/cli.bundle.js.map
+  - from: ../codingcode/app/dist/cli.bundle.cjs
+    to: backend/cli.bundle.cjs
+  - from: ../codingcode/app/dist/cli.bundle.cjs.map
+    to: backend/cli.bundle.cjs.map
   - from: ../../config/models.json
     to: config/models.json
 

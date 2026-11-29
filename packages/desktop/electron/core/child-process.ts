@@ -18,10 +18,10 @@ function getResourcesDir(): string {
 
 function getBackendEntry(): string {
   if (isDev()) {
-    return resolve(app.getAppPath(), '../../packages/codingcode/src/cli.ts');
+    return resolve(app.getAppPath(), '../../packages/codingcode/app/src/cli.ts');
   }
   // 生产模式：后端 bundle 通过 extraResources 放到 resources/backend/
-  return join(getResourcesDir(), 'backend', 'cli.bundle.js');
+  return join(getResourcesDir(), 'backend', 'cli.bundle.cjs');
 }
 
 function getProjectRoot(): string {

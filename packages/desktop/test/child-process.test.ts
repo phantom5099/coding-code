@@ -133,7 +133,7 @@ describe('child-process', () => {
       delete process.env.ELECTRON_RENDERER_URL;
     });
 
-    it('spawns node with bundled cli.bundle.js and serve argument', async () => {
+    it('spawns node with bundled cli.bundle.cjs and serve argument', async () => {
       const mockCp = createMockChildProcess();
       vi.mocked(spawn).mockReturnValue(mockCp);
 
@@ -144,7 +144,7 @@ describe('child-process', () => {
       expect(cmd).toBe('node');
       expect(Array.isArray(args)).toBe(true);
       const argStr = (args as string[]).join(' ');
-      expect(argStr).toContain('cli.bundle.js');
+      expect(argStr).toContain('cli.bundle.cjs');
       expect(argStr).toContain('serve');
 
       // 生产模式应设置 NODE_ENV=production
