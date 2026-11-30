@@ -3,6 +3,9 @@ import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
 import { assertNetworkTarget, parseNetworkTarget } from '@codingcode/sandbox';
+import { combineSignals, createWebService } from './service.js';
+
+const FETCH_TIMEOUT_MS = 20_000;
 
 export const webFetchTool = defineTool({
   name: 'fetch_url',
@@ -10,6 +13,17 @@ export const webFetchTool = defineTool({
   approval: { action: 'network', requiresConfirmation: true },
   describeOperation: (args) => {
     try {
+      const { fetchProvider } = createWebService();
+      if (fetchProvider.allowedTargets.length > 0) {
+        return {
+          action: 'network',
+          requiresConfirmation: true,
+          network: {
+            hosts: [...new Set(fetchProvider.allowedTargets.map((t) => t.host))],
+            ports: [...new Set(fetchProvider.allowedTargets.map((t) => t.port))],
+          },
+        };
+      }
       const target = parseNetworkTarget(args.url ?? '');
       return {
         action: 'network',
@@ -20,7 +34,7 @@ export const webFetchTool = defineTool({
       return { action: 'network', requiresConfirmation: true, dangerous: ['network_unrestricted'] };
     }
   },
-  description: 'Fetch content from a URL and return its text. Supports GET requests only.',
+  description: 'Fetch content from a URL and return its text or Markdown. Supports HTTP(S) GET only.',
   parameters: z.object({
     url: z.string().url().describe('The URL to fetch (must be a valid absolute URL)'),
     max_length: z
@@ -38,68 +52,52 @@ export const webFetchTool = defineTool({
           new AgentError('SANDBOX_NETWORK_DENIED', 'fetch_url requires a sandbox policy')
         );
       }
-      yield* Effect.try({
-        try: () => assertNetworkTarget(ctx.sandboxPolicy!, url),
-        catch: (e) =>
-          e instanceof AgentError ? e : AgentError.toolExecutionFailed('fetch_url', e),
+
+      const web = yield* Effect.try({
+        try: () => createWebService(),
+        catch: (e) => (e instanceof AgentError ? e : AgentError.toolExecutionFailed('fetch_url', e)),
       });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15_000);
 
-      const result = yield* Effect.gen(function* () {
-        const response = yield* Effect.tryPromise({
-          try: () =>
-            fetch(url, {
-              signal: controller.signal,
-              headers: {
-                'User-Agent': 'coding-agent/1.0',
-                Accept: 'text/html,application/json,text/plain,*/*',
-              },
-              redirect: 'follow',
-            }),
-          catch: (e) => AgentError.toolExecutionFailed('fetch_url', e),
-        });
+      yield* Effect.try({
+        try: () => {
+          if (web.fetchProvider.allowedTargets.length > 0) {
+            for (const target of web.fetchProvider.allowedTargets) {
+              const scheme = target.port === 443 ? 'https' : 'http';
+              assertNetworkTarget(ctx.sandboxPolicy!, `${scheme}://${target.host}:${target.port}/`);
+            }
+          } else {
+            assertNetworkTarget(ctx.sandboxPolicy!, url);
+          }
+        },
+        catch: (e) => (e instanceof AgentError ? e : AgentError.toolExecutionFailed('fetch_url', e)),
+      });
 
-        yield* Effect.try({
-          try: () => assertNetworkTarget(ctx.sandboxPolicy!, response.url),
-          catch: (e) =>
-            e instanceof AgentError ? e : AgentError.toolExecutionFailed('fetch_url', e),
-        });
+      const { signal, dispose } = combineSignals(ctx.signal, FETCH_TIMEOUT_MS);
+      const res = yield* Effect.tryPromise({
+        try: () =>
+          web.fetch({
+            url,
+            maxLength: max_length,
+            signal,
+            sandboxPolicy: ctx.sandboxPolicy!,
+          }),
+        catch: (e) => (e instanceof AgentError ? e : AgentError.toolExecutionFailed('fetch_url', e)),
+      }).pipe(Effect.ensuring(Effect.sync(dispose)));
 
-        if (!response.ok) {
-          return `HTTP ${response.status} ${response.statusText}: Failed to fetch ${url}`;
-        }
+      const body = res.truncated
+        ? `${res.content}\n\n... (truncated, original ${res.originalLength} chars, showing first ${max_length})`
+        : res.content;
 
-        const contentType = response.headers.get('content-type') || '';
-        const text = yield* Effect.tryPromise({
-          try: () => response.text(),
-          catch: (e) => AgentError.toolExecutionFailed('fetch_url', e),
-        });
-        const truncated =
-          text.length > max_length
-            ? text.slice(0, max_length) +
-              `\n\n... (truncated, original ${text.length} chars, showing first ${max_length})`
-            : text;
-
-        return [
-          `URL: ${url}`,
-          `Status: ${response.status} ${response.statusText}`,
-          `Content-Type: ${contentType}`,
-          `Size: ${text.length} chars`,
-          `---`,
-          truncated,
-        ].join('\n');
-      }).pipe(
-        Effect.catchAll((e: AgentError) =>
-          e.code.startsWith('SANDBOX_')
-            ? Effect.fail(e)
-            : Effect.succeed(
-                `Error fetching ${url}: ${e.cause instanceof Error ? e.cause.message : String(e.cause ?? e.message)}`
-              )
-        )
-      );
-
-      clearTimeout(timer);
-      return result;
+      return [
+        `URL: ${res.url}`,
+        res.title ? `Title: ${res.title}` : '',
+        res.status ? `Status: ${res.status}` : '',
+        res.contentType ? `Content-Type: ${res.contentType}` : '',
+        `Size: ${res.originalLength} chars`,
+        '---',
+        body,
+      ]
+        .filter(Boolean)
+        .join('\n');
     }),
 });

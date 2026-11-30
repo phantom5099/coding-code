@@ -130,11 +130,13 @@ const ToolSummary = memo(function ToolSummary({ toolCall, toolResult }: ToolSumm
   const ToolIcon = toolIcon(toolCall.name);
   const statusLabel = isRejected
     ? '已拒绝'
-    : toolCall.status === 'pending'
-      ? '等待审批'
-      : toolCall.status === 'running'
-        ? '执行中'
-        : '已执行';
+    : isError
+      ? '执行失败'
+      : toolCall.status === 'pending'
+        ? '等待审批'
+        : toolCall.status === 'running'
+          ? '执行中'
+          : '已执行';
 
   const titleColor = isRejected
     ? 'text-[var(--accent-danger)]'
@@ -142,8 +144,7 @@ const ToolSummary = memo(function ToolSummary({ toolCall, toolResult }: ToolSumm
       ? 'text-[var(--accent-danger)]'
       : 'text-[var(--syntax-function)]';
 
-  const hasContent = !isRejected && !!(effectiveResult?.diff || effectiveResult?.output);
-  const displayResult = isRejected ? undefined : effectiveResult;
+  const displayResult = effectiveResult;
 
   return (
     <div className="cc-tool-summary pb-1.5 pl-8 pr-4">
@@ -163,7 +164,7 @@ const ToolSummary = memo(function ToolSummary({ toolCall, toolResult }: ToolSumm
               {effectiveResult.deletions ? ` -${effectiveResult.deletions}` : ''}
             </span>
           )}
-        <span className={`cc-tool-status ${isRejected ? 'text-[var(--accent-danger)]' : ''}`}>{statusLabel}</span>
+        <span className={`cc-tool-status ${isRejected || isError ? 'text-[var(--accent-danger)]' : ''}`}>{statusLabel}</span>
         <span className="cc-tool-disclosure shrink-0">
           {open ? (
             <ChevronDown className={`w-3.5 h-3.5 ${titleColor}`} />

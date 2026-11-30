@@ -1,17 +1,25 @@
 import { z } from 'zod';
-import { globby } from 'globby';
-import { readFile } from 'fs/promises';
-import { relative } from 'path';
+import { relative, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
 import { resolveFileTarget } from '@codingcode/sandbox';
+import { DEFAULT_IGNORE_GLOBS, runRipgrep } from './rg.js';
+
+interface RgMatchMessage {
+  readonly type: 'match';
+  readonly data: {
+    readonly path: { readonly text?: string };
+    readonly line_number: number;
+    readonly lines: { readonly text?: string };
+  };
+}
 
 export const searchTool = defineTool({
   name: 'search_code',
   concurrencySafe: true,
   description:
-    'Search for a text or regex pattern in project files and return matching file paths and line content.',
+    'Search for a text or regex pattern in project files using ripgrep and return matching file paths and line content.',
   parameters: z.object({
     pattern: z.string().describe('Text or regex pattern to search for'),
     glob: z
@@ -34,66 +42,93 @@ export const searchTool = defineTool({
         );
       }
       const base = ctx.session.cwd;
-      yield* Effect.tryPromise({
+      const basePath = yield* Effect.tryPromise({
         try: () => resolveFileTarget(ctx.sandboxPolicy!, { path: '.', operation: 'read' }),
         catch: (error) =>
           error instanceof AgentError
             ? error
             : AgentError.toolExecutionFailed('search_code', error),
       });
-      const files = yield* Effect.tryPromise({
+
+      const rawMatches: Array<{ readonly file: string; readonly line: number; readonly text: string }> =
+        [];
+      const rgArgs = [
+        '--json',
+        '--ignore-case',
+        '--no-config',
+        '--max-filesize',
+        '1M',
+        '--glob',
+        glob,
+        ...DEFAULT_IGNORE_GLOBS.flatMap((g) => ['--glob', g]),
+        '--',
+        pattern,
+      ];
+
+      const runResult = yield* Effect.tryPromise({
         try: () =>
-          globby(glob, {
-            cwd: base,
-            gitignore: true,
-            ignore: ['node_modules/**', 'dist/**', '.git/**', '*.lockb', '*.lock', '*.min.js'],
-            absolute: true,
+          runRipgrep({
+            args: rgArgs,
+            cwd: basePath,
+            signal: ctx.signal,
+            onLine: (line) => {
+              try {
+                const parsed = JSON.parse(line) as { type?: string };
+                if (parsed.type !== 'match') return true;
+                const match = parsed as RgMatchMessage;
+                const fileText = match.data.path.text;
+                const lineText = match.data.lines.text;
+                if (!fileText || lineText === undefined) return true;
+                rawMatches.push({
+                  file: resolve(basePath, fileText),
+                  line: match.data.line_number,
+                  text: lineText.replace(/\r?\n$/, '').trim().slice(0, 120),
+                });
+                return rawMatches.length < max_results * 2;
+              } catch {
+                return true;
+              }
+            },
           }),
-        catch: (e) => AgentError.toolExecutionFailed('search_code', e),
+        catch: (e) => (e instanceof AgentError ? e : AgentError.toolExecutionFailed('search_code', e)),
       });
 
-      const safeFiles = yield* Effect.tryPromise({
+      if (rawMatches.length === 0 && runResult.exitCode === 2 && runResult.stderr.trim()) {
+        return yield* Effect.fail(
+          AgentError.toolExecutionFailed('search_code', runResult.stderr.trim())
+        );
+      }
+
+      const verifiedCache = new Map<string, string | null>();
+      const results = yield* Effect.tryPromise({
         try: async () => {
-          const checked: string[] = [];
-          for (const file of files) {
-            try {
-              checked.push(
-                await resolveFileTarget(ctx.sandboxPolicy!, { path: file, operation: 'read' })
-              );
-            } catch {
-              // A glob result outside the sandbox is omitted.
+          const out: string[] = [];
+          for (const m of rawMatches) {
+            if (out.length >= max_results) break;
+            let resolvedFile = verifiedCache.get(m.file);
+            if (resolvedFile === undefined) {
+              try {
+                resolvedFile = await resolveFileTarget(ctx.sandboxPolicy!, {
+                  path: m.file,
+                  operation: 'read',
+                });
+              } catch {
+                resolvedFile = null;
+              }
+              verifiedCache.set(m.file, resolvedFile);
             }
+            if (!resolvedFile) continue;
+            const relPath = relative(base, resolvedFile);
+            out.push(`${relPath}:${m.line}: ${m.text}`);
           }
-          return checked;
+          return out;
         },
         catch: (e) => AgentError.toolExecutionFailed('search_code', e),
       });
-      const filesToScan = safeFiles.slice(0, 200);
-      const results: string[] = [];
-      const regex = new RegExp(pattern, 'gi');
 
-      for (const file of filesToScan) {
-        if (results.length >= max_results) break;
-        const contentResult = yield* Effect.either(
-          Effect.tryPromise({
-            try: () => readFile(file, 'utf-8'),
-            catch: (e) => AgentError.toolExecutionFailed('search_code', e),
-          })
-        );
-        if (contentResult._tag === 'Left') continue;
-        const content = contentResult.right;
-        const lines = content.split('\n');
-        for (let i = 0; i < lines.length && results.length < max_results; i++) {
-          const line = lines[i];
-          if (line && regex.test(line)) {
-            const relPath = relative(base, file);
-            results.push(`${relPath}:${i + 1}: ${line.trim().slice(0, 120)}`);
-          }
-        }
+      if (results.length === 0) {
+        return `No matches for "${pattern}".`;
       }
-
-      if (results.length === 0)
-        return `No matches for "${pattern}" in ${filesToScan.length} files.`;
       return `Found ${results.length} matches for "${pattern}":\n${results.join('\n')}`;
     }),
 });

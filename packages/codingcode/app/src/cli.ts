@@ -43,6 +43,8 @@ async function main() {
   const httpApp = await Effect.runPromise(createHttpApp());
 
   const nodeServer = createNodeServer();
+  nodeServer.timeout = 0;
+  nodeServer.requestTimeout = 0;
 
   nodeServer.once('error', (err) => {
     console.error('Server failed to start:', err);

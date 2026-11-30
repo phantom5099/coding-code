@@ -20,7 +20,7 @@ export interface SandboxNetworkPolicy {
 
 export type SandboxEnforcement = 'required' | 'best-effort' | 'disabled';
 export type CommandEnforcement = 'full' | 'partial' | 'disabled';
-export type SandboxRunner = 'bwrap' | 'seatbelt' | 'windows' | 'none';
+export type SandboxRunner = 'bwrap' | 'seatbelt' | 'windows-acl' | 'none';
 export type FileAccessMode = 'read' | 'write';
 
 export interface FileTarget {
@@ -98,6 +98,9 @@ export type SandboxResolution =
 
 export interface ConfinedCommand {
   readonly argv: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
   readonly enforcement: CommandEnforcement;
   readonly runner: SandboxRunner;
+  readonly denialSignatures?: readonly RegExp[];
+  readonly cleanup?: () => Promise<void>;
 }

@@ -1,16 +1,16 @@
 import { z } from 'zod';
-import { globby } from 'globby';
-import { relative } from 'path';
+import { relative, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
 import { resolveFileTarget } from '@codingcode/sandbox';
+import { DEFAULT_IGNORE_GLOBS, runRipgrep } from './rg.js';
 
 export const globTool = defineTool({
   name: 'search_files',
   concurrencySafe: true,
   description:
-    'Find files matching a glob pattern. Returns file paths sorted by modification time (newest first). Useful for locating files by name or extension across the project.',
+    'Find files matching a glob pattern inside the project workspace. Respects .gitignore and excludes node_modules/dist/.git.',
   parameters: z.object({
     pattern: z.string().describe('Glob pattern to match files, e.g. "**/*.ts", "src/**/*.tsx"'),
     path: z
@@ -41,45 +41,72 @@ export const globTool = defineTool({
             : AgentError.toolExecutionFailed('search_files', error),
       });
 
-      const files = yield* Effect.tryPromise({
-        try: () =>
-          globby(pattern, {
-            cwd: basePath,
-            gitignore: true,
-            ignore: ['node_modules/**', 'dist/**', '.git/**', '*.lockb', '*.lock', '*.min.js'],
-            absolute: true,
-            onlyFiles: true,
-          }),
-        catch: (e) => AgentError.toolExecutionFailed('search_files', e),
-      });
+      const normalizedPattern = pattern.replace(/\\/g, '/');
+      const rgGlob =
+        normalizedPattern.startsWith('**/') || normalizedPattern.startsWith('/')
+          ? normalizedPattern
+          : `/${normalizedPattern}`;
+      const candidates: string[] = [];
+      const limit = max_results + 1;
+      const rgArgs = [
+        '--files',
+        '--color=never',
+        '--no-config',
+        '--glob',
+        rgGlob,
+        ...DEFAULT_IGNORE_GLOBS.flatMap((g) => ['--glob', g]),
+      ];
+
+      const runResult = yield* Effect.either(
+        Effect.tryPromise({
+          try: () =>
+            runRipgrep({
+              args: rgArgs,
+              cwd: basePath,
+              signal: ctx.signal,
+              onLine: (line) => {
+                candidates.push(resolve(basePath, line));
+                return candidates.length < limit;
+              },
+            }),
+          catch: (e) =>
+            e instanceof AgentError ? e : AgentError.toolExecutionFailed('search_files', e),
+        })
+      );
+
+      if (runResult._tag === 'Left') {
+        const err = runResult.left;
+        if (err.code === 'TOOL_NOT_ALLOWED') return yield* Effect.fail(err);
+        return `No files matching "${pattern}" in ${relative(base, basePath) || '.'}`;
+      }
 
       const safeFiles = yield* Effect.tryPromise({
         try: async () => {
           const checked: string[] = [];
-          for (const file of files) {
+          for (const file of candidates) {
             try {
               checked.push(
                 await resolveFileTarget(ctx.sandboxPolicy!, { path: file, operation: 'read' })
               );
             } catch {
-              // A glob result outside the sandbox is omitted.
+              // Ignore symlink targets escaping sandbox roots.
             }
           }
           return checked;
         },
         catch: (e) => AgentError.toolExecutionFailed('search_files', e),
       });
-      const truncated = safeFiles.slice(0, max_results);
-      const lines = truncated.map((f) => relative(base, f));
 
       if (safeFiles.length === 0) {
         return `No files matching "${pattern}" in ${relative(base, basePath) || '.'}`;
       }
 
-      let out = `Found ${safeFiles.length} file(s) matching "${pattern}"`;
-      if (safeFiles.length > max_results) {
-        out += ` (showing first ${max_results})`;
-      }
+      const hasMore = safeFiles.length > max_results || runResult.right.stoppedEarly;
+      const truncated = safeFiles.slice(0, max_results);
+      const lines = truncated.map((f) => relative(base, f));
+
+      let out = `Found ${truncated.length}${hasMore ? '+' : ''} file(s) matching "${pattern}"`;
+      if (hasMore) out += ` (showing first ${max_results})`;
       return out + '\n' + lines.join('\n');
     }),
 });

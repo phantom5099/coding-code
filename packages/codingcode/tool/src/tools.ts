@@ -210,10 +210,7 @@ export const ToolExecutorLayer = Layer.effect(
               output: result.output,
             }),
           onFailure: (error): Effect.Effect<ToolResult> => {
-            if (
-              error instanceof AgentError &&
-              (error.code === 'TOOL_NOT_ALLOWED' || error.code.startsWith('SANDBOX_'))
-            ) {
+            if (error instanceof AgentError && error.code === 'TOOL_NOT_ALLOWED') {
               return Effect.succeed({
                 status: 'denied',
                 id: prepared.call.id,

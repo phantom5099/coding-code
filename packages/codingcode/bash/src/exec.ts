@@ -65,11 +65,15 @@ export const bashTool = defineTool({
           ? ['cmd.exe', '/d', '/s', '/c', command]
           : ['/bin/sh', '-lc', command];
       const confined = yield* localSandboxProvider.confine(shellArgv, ctx.sandboxPolicy);
-      if (ctx.sandboxPolicy.enforcement === 'required' && confined.enforcement !== 'full') {
+      if (ctx.sandboxPolicy.enforcement === 'required' && confined.enforcement === 'disabled') {
+        yield* Effect.tryPromise({
+          try: () => confined.cleanup?.() ?? Promise.resolve(),
+          catch: () => undefined,
+        }).pipe(Effect.ignore);
         return yield* Effect.fail(
           new AgentError(
             'SANDBOX_UNAVAILABLE',
-            'The command sandbox did not provide full enforcement'
+            'The command sandbox did not provide process confinement'
           )
         );
       }
@@ -78,7 +82,7 @@ export const bashTool = defineTool({
         const proc = spawn(program!, argv, {
           shell: false,
           cwd: workDir,
-          env: process.env,
+          env: confined.env ?? process.env,
           stdio: ['pipe', 'pipe', 'pipe'],
         });
 
@@ -141,7 +145,11 @@ export const bashTool = defineTool({
             )
           );
         });
-      });
+      }).pipe(
+        Effect.ensuring(
+          Effect.promise(() => confined.cleanup?.() ?? Promise.resolve()).pipe(Effect.ignore)
+        )
+      );
     });
   },
 });
