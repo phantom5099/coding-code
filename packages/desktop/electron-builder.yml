@@ -10,12 +10,14 @@ files:
   - out/**/*
   - "!out/shots"
 
-# 后端打包为单文件 bundle，通过 extraResources 放入安装包
+# 后端打包为单文件 bundle，连同原生运行时依赖通过 extraResources 放入安装包
 extraResources:
   - from: ../codingcode/app/dist/cli.bundle.cjs
     to: backend/cli.bundle.cjs
   - from: ../codingcode/app/dist/cli.bundle.cjs.map
     to: backend/cli.bundle.cjs.map
+  - from: ../codingcode/app/dist/runtime-node_modules
+    to: backend/node_modules
   - from: ../../config/models.json
     to: config/models.json
 

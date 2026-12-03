@@ -27,6 +27,17 @@ export interface SubagentConfig {
   maxBackground: number;
 }
 
+export interface WebDeepSeekConfig {
+  baseUrl: string;
+  apiKeyEnv: string;
+}
+
+export interface WebConfig {
+  searchProvider: 'deepseek';
+  fetchProvider: 'deepseek' | 'http';
+  deepseek: WebDeepSeekConfig;
+}
+
 export interface AppConfig {
   maxSteps: number;
   maxStopContinuations: number;
@@ -35,6 +46,7 @@ export interface AppConfig {
   context: ContextConfig;
   memory: MemoryConfig;
   subagent: SubagentConfig;
+  web: WebConfig;
 }
 
 export interface AppConfigPatch {
@@ -45,6 +57,11 @@ export interface AppConfigPatch {
   readonly context?: Partial<ContextConfig>;
   readonly memory?: Partial<MemoryConfig>;
   readonly subagent?: Partial<SubagentConfig>;
+  readonly web?: {
+    readonly searchProvider?: WebConfig['searchProvider'];
+    readonly fetchProvider?: WebConfig['fetchProvider'];
+    readonly deepseek?: Partial<WebDeepSeekConfig>;
+  };
 }
 
 const DEFAULT_CONTEXT: ContextConfig = {
@@ -61,6 +78,15 @@ export const DEFAULT_SUBAGENT: SubagentConfig = {
   maxBackground: 4,
 };
 
+export const DEFAULT_WEB: WebConfig = {
+  searchProvider: 'deepseek',
+  fetchProvider: 'http',
+  deepseek: {
+    baseUrl: 'https://api.deepseek.com/v1/tools',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+  },
+};
+
 export const DEFAULT_CONFIG: AppConfig = {
   maxSteps: 200,
   maxStopContinuations: 2,
@@ -68,6 +94,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   context: DEFAULT_CONTEXT,
   memory: DEFAULT_MEMORY,
   subagent: DEFAULT_SUBAGENT,
+  web: DEFAULT_WEB,
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {

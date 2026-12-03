@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@codingcode/process-sandbox": "github:phantom5099/process-sandbox#feat/initial-sandbox-implementation",
     "@codingcode/util": "workspace:*",
     "effect": "^3.21.2"
   }

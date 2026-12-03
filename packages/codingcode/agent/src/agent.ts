@@ -574,7 +574,7 @@ export const AgentLayer = Layer.effect(
           const argsById = new Map(toolCalls.map((tc) => [tc.id, tc.arguments] as const));
 
           for (const r of allResults) {
-            const output = r.status === 'denied' ? '' : r.output;
+            const output = r.status === 'denied' ? `[Denied] ${r.reason}` : r.output;
             const toolEv = yield* session.recordToolResult(state, {
               toolCallId: r.id,
               toolName: r.name,

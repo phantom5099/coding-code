@@ -9,8 +9,8 @@
     "@codingcode/util": "workspace:*",
     "@codingcode/sandbox": "workspace:*",
     "@codingcode/tool": "workspace:*",
+    "@vscode/ripgrep": "^1.15.9",
     "effect": "^3.21.2",
-    "globby": "^14.1.0",
     "zod": "^4.4.3"
   }
 }

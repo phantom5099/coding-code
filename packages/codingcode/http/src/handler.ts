@@ -1,7 +1,7 @@
 import * as HttpRouter from '@effect/platform/HttpRouter';
 import * as HttpServerRequest from '@effect/platform/HttpServerRequest';
 import * as HttpServerResponse from '@effect/platform/HttpServerResponse';
-import { Effect, Stream } from 'effect';
+import { Duration, Effect, Schedule, Stream } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { ApprovalWaitService } from '@codingcode/approval';
 import { AskWaitService } from '@codingcode/askuser';
@@ -87,8 +87,15 @@ export const sseResponse = (
     const askWait = yield* AskWaitService;
     const assembler = createFrameAssembler({ sessionId: opts.sessionId });
     const encoder = new TextEncoder();
-    const body = frames.pipe(
-      Stream.map((frame) => encoder.encode(`data: ${encodeFrame(assembler.stamp(frame))}\n\n`)),
+    const keepAliveChunk = encoder.encode(': keep-alive\n\n');
+    const keepAliveStream = Stream.fromSchedule(Schedule.spaced(Duration.seconds(15))).pipe(
+      Stream.map(() => keepAliveChunk)
+    );
+    const dataStream = frames.pipe(
+      Stream.map((frame) => encoder.encode(`data: ${encodeFrame(assembler.stamp(frame))}\n\n`))
+    );
+    const body = dataStream.pipe(
+      Stream.merge(keepAliveStream, { haltStrategy: 'left' }),
       Stream.ensuring(
         Effect.sync(() => {
           Effect.runSync(wait.cancelPendingFor(opts.sessionId));
