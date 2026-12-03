@@ -10,6 +10,7 @@
     "@codingcode/sandbox": "workspace:*",
     "@codingcode/askuser": "workspace:*",
     "@codingcode/infra": "workspace:*",
+    "@codingcode/transcription": "workspace:*",
     "@codingcode/checkpoint": "workspace:*",
     "@codingcode/rules": "workspace:*",
     "@codingcode/skill": "workspace:*",

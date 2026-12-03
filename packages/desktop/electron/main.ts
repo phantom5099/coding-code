@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, session, shell, systemPreferences, dialog } from 'electron';
 import { join } from 'path';
 import { registerFsHandlers } from './ipc/fs.handler';
 import { registerGitHandlers } from './ipc/git.handler';
@@ -66,6 +66,53 @@ app.whenReady().then(async () => {
   const apiPort = await startBackend();
 
   mainWindow = createWindow(apiPort);
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) => {
+    if (!mainWindow || webContents !== mainWindow.webContents || !details.isMainFrame) {
+      return false;
+    }
+    if (permission === 'clipboard-sanitized-write') return true;
+    return permission === 'media' && details.mediaType === 'audio';
+  });
+
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      if (!mainWindow || webContents !== mainWindow.webContents || !details.isMainFrame) {
+        callback(false);
+        return;
+      }
+      if (permission === 'clipboard-sanitized-write') {
+        callback(true);
+        return;
+      }
+      if (permission !== 'media') {
+        callback(false);
+        return;
+      }
+      const types =
+        'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+      callback(types.length > 0 && types.every((t) => t === 'audio'));
+    }
+  );
+
+  ipcMain.handle('media:ensureMicrophoneAccess', async () => {
+    if (process.platform === 'win32') {
+      const status = systemPreferences.getMediaAccessStatus('microphone');
+      return { granted: status === 'granted', status };
+    }
+    if (process.platform !== 'darwin') {
+      return { granted: true, status: 'granted' };
+    }
+    const status = systemPreferences.getMediaAccessStatus('microphone');
+    if (status === 'granted') {
+      return { granted: true, status };
+    }
+    if (status === 'not-determined') {
+      const granted = await systemPreferences.askForMediaAccess('microphone');
+      return { granted, status: granted ? 'granted' : 'denied' };
+    }
+    return { granted: false, status };
+  });
 
   ipcMain.handle('ping', () => 'pong');
 

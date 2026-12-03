@@ -1,5 +1,5 @@
 import type { CodeRollbackResult } from '@codingcode/checkpoint';
-import type { AppConfig } from '@codingcode/infra';
+import type { AppConfig, TranscriptionConfig } from '@codingcode/infra';
 import type { TokenUsage } from '@codingcode/model';
 import type { UITurn } from '@codingcode/session';
 import type { Skill } from '@codingcode/skill';
@@ -42,3 +42,10 @@ export interface ForkResult {
 export interface RunAutomationResult {
   readonly sessionId: string;
 }
+
+/** GET/PUT /api/settings/transcription 的配置投影 */
+export interface TranscriptionConfigView extends Readonly<TranscriptionConfig> {
+  readonly apiKeyConfigured: boolean;
+}
+
+export type UpdateTranscriptionConfigInput = Readonly<Partial<TranscriptionConfig>>;

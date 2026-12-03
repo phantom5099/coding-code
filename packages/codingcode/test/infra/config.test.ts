@@ -7,6 +7,7 @@ import {
   updateAppConfig,
   updateContextCompactionModel,
   updateMemoryModel,
+  updateTranscriptionConfig,
 } from '@codingcode/infra';
 
 const TMP_DIR = resolve(__dirname, '..', '..', '.tmp-test-config');
@@ -113,6 +114,51 @@ describe('Config writer functions', () => {
       updateContextCompactionModel('compactor', tmpPath());
       const cfg = loadConfig(tmpPath());
       expect(cfg.context.compactionModel).toBe('compactor');
+    });
+
+    it('updateTranscriptionConfig merges partial fields and preserves siblings', () => {
+      updateTranscriptionConfig(
+        {
+          baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+          apiKeyEnv: 'GLM_API_KEY',
+          model: 'glm-asr-2512',
+        },
+        tmpPath()
+      );
+      updateTranscriptionConfig({ language: 'zh' }, tmpPath());
+      const cfg = loadConfig(tmpPath());
+      expect(cfg.transcription).toEqual({
+        enabled: true,
+        driver: 'openai-compatible',
+        baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+        apiKeyEnv: 'GLM_API_KEY',
+        model: 'glm-asr-2512',
+        language: 'zh',
+      });
+    });
+
+    it('loadConfig normalizes invalid transcription driver back to openai-compatible', () => {
+      writeFileSync(
+        tmpPath(),
+        'transcription:\n  driver: invalid-driver\n  model: whisper-large-v3-turbo\n',
+        'utf8'
+      );
+      const cfg = loadConfig(tmpPath());
+      expect(cfg.transcription.driver).toBe('openai-compatible');
+      expect(cfg.transcription.model).toBe('whisper-large-v3-turbo');
+    });
+
+    it('loadConfig resets non-object transcription section to defaults without throwing', () => {
+      writeFileSync(tmpPath(), 'transcription: null\n', 'utf8');
+      const cfg = loadConfig(tmpPath());
+      expect(cfg.transcription).toEqual({
+        enabled: true,
+        driver: 'openai-compatible',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKeyEnv: 'OPENAI_API_KEY',
+        model: 'whisper-1',
+        language: '',
+      });
     });
   });
 });

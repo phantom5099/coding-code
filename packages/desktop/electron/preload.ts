@@ -28,6 +28,10 @@ const api = {
   // Folder dialog
   openFolderDialog: (): Promise<string | null> => ipcRenderer.invoke('project:openFolderDialog'),
 
+  // Microphone permission (macOS TCC + session check)
+  ensureMicrophoneAccess: (): Promise<{ granted: boolean; status: string }> =>
+    ipcRenderer.invoke('media:ensureMicrophoneAccess'),
+
   // Workspace cwd sync (renderer -> main)
   setWorkspaceCwd: (cwd: string): void => ipcRenderer.send('workspace:setCwd', cwd),
 

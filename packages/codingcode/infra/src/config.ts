@@ -38,6 +38,17 @@ export interface WebConfig {
   deepseek: WebDeepSeekConfig;
 }
 
+export type TranscriptionDriver = 'openai-compatible';
+
+export interface TranscriptionConfig {
+  enabled: boolean;
+  driver: TranscriptionDriver;
+  baseUrl: string;
+  apiKeyEnv: string;
+  model: string;
+  language: string;
+}
+
 export interface AppConfig {
   maxSteps: number;
   maxStopContinuations: number;
@@ -47,6 +58,7 @@ export interface AppConfig {
   memory: MemoryConfig;
   subagent: SubagentConfig;
   web: WebConfig;
+  transcription: TranscriptionConfig;
 }
 
 export interface AppConfigPatch {
@@ -62,6 +74,7 @@ export interface AppConfigPatch {
     readonly fetchProvider?: WebConfig['fetchProvider'];
     readonly deepseek?: Partial<WebDeepSeekConfig>;
   };
+  readonly transcription?: Partial<TranscriptionConfig>;
 }
 
 const DEFAULT_CONTEXT: ContextConfig = {
@@ -87,6 +100,15 @@ export const DEFAULT_WEB: WebConfig = {
   },
 };
 
+export const DEFAULT_TRANSCRIPTION: TranscriptionConfig = {
+  enabled: true,
+  driver: 'openai-compatible',
+  baseUrl: 'https://api.openai.com/v1',
+  apiKeyEnv: 'OPENAI_API_KEY',
+  model: 'whisper-1',
+  language: '',
+};
+
 export const DEFAULT_CONFIG: AppConfig = {
   maxSteps: 200,
   maxStopContinuations: 2,
@@ -95,6 +117,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   memory: DEFAULT_MEMORY,
   subagent: DEFAULT_SUBAGENT,
   web: DEFAULT_WEB,
+  transcription: DEFAULT_TRANSCRIPTION,
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -155,9 +178,80 @@ export function updateContextCompactionModel(compactionModel: string, configPath
   updateAppConfig({ context: { compactionModel } }, { configPath });
 }
 
+export function isTranscriptionDriver(val: unknown): val is TranscriptionDriver {
+  return val === 'openai-compatible';
+}
+
+const ENV_VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function validateTranscriptionBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    throw new Error('Transcription baseUrl must not be empty');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid transcription baseUrl: "${raw}"`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Transcription baseUrl only supports http and https');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Transcription baseUrl must not contain credentials');
+  }
+  return trimmed;
+}
+
+export function validateTranscriptionApiKeyEnv(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || !ENV_VAR_NAME_RE.test(trimmed)) {
+    throw new Error(
+      'Transcription apiKeyEnv must be a valid environment variable name (letters, digits, underscores)'
+    );
+  }
+  return trimmed;
+}
+
+function normalizeTranscriptionConfig(raw: unknown): TranscriptionConfig {
+  if (!isRecord(raw)) {
+    return { ...DEFAULT_TRANSCRIPTION };
+  }
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_TRANSCRIPTION.enabled,
+    driver: isTranscriptionDriver(raw.driver) ? raw.driver : DEFAULT_TRANSCRIPTION.driver,
+    baseUrl:
+      typeof raw.baseUrl === 'string' && raw.baseUrl.trim()
+        ? raw.baseUrl.trim()
+        : DEFAULT_TRANSCRIPTION.baseUrl,
+    apiKeyEnv:
+      typeof raw.apiKeyEnv === 'string' && raw.apiKeyEnv.trim()
+        ? raw.apiKeyEnv.trim()
+        : DEFAULT_TRANSCRIPTION.apiKeyEnv,
+    model:
+      typeof raw.model === 'string' && raw.model.trim()
+        ? raw.model.trim()
+        : DEFAULT_TRANSCRIPTION.model,
+    language: typeof raw.language === 'string' ? raw.language.trim() : DEFAULT_TRANSCRIPTION.language,
+  };
+}
+
+export function updateTranscriptionConfig(
+  patch: Partial<TranscriptionConfig>,
+  configPath?: string
+): void {
+  updateAppConfig({ transcription: patch }, { configPath });
+}
+
 export function loadConfig(configPath?: string): AppConfig {
   const p = configPath ?? getUserConfigPath();
-  if (!existsSync(p)) return DEFAULT_CONFIG;
+  if (!existsSync(p)) {
+    return {
+      ...DEFAULT_CONFIG,
+      transcription: { ...DEFAULT_TRANSCRIPTION },
+    };
+  }
   const raw = readExistingConfig(p);
   const merged = deepMergeRecord(
     DEFAULT_CONFIG as unknown as Record<string, unknown>,
@@ -166,6 +260,9 @@ export function loadConfig(configPath?: string): AppConfig {
   if (!isPermissionMode(merged.permissionMode)) {
     merged.permissionMode = ASK_BEFORE_EXEC_PERMISSION_MODE;
   }
+  merged.transcription = normalizeTranscriptionConfig(
+    (merged as unknown as Record<string, unknown>).transcription
+  );
   return merged;
 }
 
