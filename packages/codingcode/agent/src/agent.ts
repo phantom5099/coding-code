@@ -40,7 +40,7 @@ import { SkillService } from '@codingcode/skill';
 import { ToolExecutorService, type ToolBatchContext, type ToolCatalog, type ToolResult } from '@codingcode/tool';
 import { BUILD_PROMPT, buildSystemPrompt, renderSkillBlock } from './prompt.js';
 import type { TodoItem } from '@codingcode/todo';
-import { loadConfig, createLogger } from '@codingcode/infra';
+import { DEFAULT_CONFIG, loadConfig, createLogger } from '@codingcode/infra';
 
 interface AgentLoopContext {
   readonly state: SessionStoreState;
@@ -120,9 +120,6 @@ export const AgentLayer = Layer.effect(
     const llm = yield* LLMService;
     const rules = yield* RulesService;
     const toolEnvPort = yield* ToolEnvPort;
-    const cfg = loadConfig();
-    const maxSteps = cfg.maxSteps ?? 250;
-    const maxStopContinuations = cfg.maxStopContinuations ?? 3;
 
     const flushMemoryInBackground = (locator: SessionKey, model: string) =>
       Effect.forkDaemon(
@@ -156,7 +153,6 @@ export const AgentLayer = Layer.effect(
 
         yield* rules.evictProjectRules(normalizedCwd);
         yield* hooks.reloadUserHooks(normalizedCwd);
-        yield* hooks.emit(HOOK_POINT.AGENT_TURN_START, { sessionId: '', projectPath: normalizedCwd });
         yield* mcp.syncConnections(normalizedCwd);
 
         const model = opts.model;
@@ -305,6 +301,10 @@ export const AgentLayer = Layer.effect(
         });
 
       return Effect.gen(function* () {
+        const turnCfg = loadConfig();
+        const maxSteps = turnCfg.maxSteps ?? DEFAULT_CONFIG.maxSteps;
+        const maxStopContinuations =
+          turnCfg.maxStopContinuations ?? DEFAULT_CONFIG.maxStopContinuations;
         const basePrompt = buildSystemPrompt({
           cwd: projectPath,
           platform: process.platform,
@@ -335,7 +335,11 @@ export const AgentLayer = Layer.effect(
             return n;
           });
 
-        yield* hooks.emit(HOOK_POINT.AGENT_TURN_START, { sessionId: sid, projectPath });
+        yield* hooks.emit(HOOK_POINT.AGENT_TURN_START, {
+          sessionId: sid,
+          turnId: state.currentTurnId,
+          projectPath,
+        });
 
         for (let step = 0; step < maxSteps; step++) {
           yield* hooks.emitDecision(HOOK_POINT.AGENT_STEP_BEFORE, {

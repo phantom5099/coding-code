@@ -4,7 +4,7 @@
 
 **手写 ReAct Loop · 零 Agent 框架依赖 · 原生沙箱与桌面端**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 面向真实代码仓库的 AI 编程助手。核心引擎手写 ReAct 循环并以独立 HTTP/SSE 服务运行，内置多子智能体后台委派、正交回合状态机、多层审批与进程级沙箱隔离、Shadow Git 检查点回滚、两层上下文压缩、MCP 扩展与 Electron 桌面工作台。
 
@@ -133,4 +133,4 @@ if (submitted.kind === 'turn') {
 ## 安全与许可
 
 - 发现安全问题请通过 [GitHub Security Advisories](https://github.com/phantom5099/coding-code/security/advisories/new) 私密上报，请勿公开提交 Issue。
-- 本项目基于 [MIT License](https://opensource.org/licenses/MIT) 开源。
+- 本项目基于 [MIT License](LICENSE) 开源。

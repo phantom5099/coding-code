@@ -18,7 +18,7 @@
 | 核心运行时 | Node.js + TypeScript（ESM）+ Effect（Layer 依赖注入、Fiber 结构化并发、显式错误通道） |
 | 通信形态 | 核心作为独立进程监听随机空闲端口，通过 `@effect/platform` 提供 HTTP API 与有序 SSE 帧流 |
 | 数据存储 | 本地文件系统：`~/.codingcode/`（全局配置、自动化与工作区数据根 `project/`）、JSONL 追加转录、Shadow Git 检查点 |
-| 许可证 | MIT |
+| 许可证 | MIT（见 `LICENSE`） |
 
 ---
 

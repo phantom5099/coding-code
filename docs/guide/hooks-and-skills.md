@@ -21,7 +21,7 @@ Coding Code 提供两套轻量扩展机制：**钩子（Hooks）**用于在回�
 | 工具与审批 | `tool.execute.before` | 工具通过审批、即将执行前 | `observer` |
 | 工具与审批 | `tool.execute.after` | 工具执行成功后（附带耗时与结果） | `observer` |
 | 工具与审批 | `tool.execute.error` | 工具执行抛错后 | `observer` |
-| 回合生命周期 | `agent.turn.start` | 回合开始执行前 | `observer` |
+| 回合生命周期 | `agent.turn.start` | 回合开始执行前（附 `sessionId` 与 `turnId`） | `observer` |
 | 回合生命周期 | `agent.step.before` | 每个推理 step 开始前 | `decision`（同步等待脚本完成，当前不消费返回字段） |
 | 回合生命周期 | `agent.turn.stop` | 模型本步未调用工具、准备结束回合时 | `decision`（返回 `continue` + `injection` 可驱动续行） |
 | 回合生命周期 | `agent.turn.end` | 回合进入终态后（附终态状态） | `observer` |
