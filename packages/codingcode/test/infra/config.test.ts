@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 import { parse as parseYaml } from 'yaml';
 import {
+  DEFAULT_CONFIG,
   loadConfig,
   updateAppConfig,
   updateContextCompactionModel,
@@ -113,6 +114,31 @@ describe('Config writer functions', () => {
       updateContextCompactionModel('compactor', tmpPath());
       const cfg = loadConfig(tmpPath());
       expect(cfg.context.compactionModel).toBe('compactor');
+    });
+  });
+
+  describe('loadConfig boundary validation', () => {
+    it('falls back to default maxSteps when config contains non-positive or non-integer values', () => {
+      for (const invalid of ['0', '-5', '1.5', '9007199254740992', '"ten"']) {
+        writeFileSync(tmpPath(), `maxSteps: ${invalid}\n`, 'utf8');
+        expect(loadConfig(tmpPath()).maxSteps).toBe(DEFAULT_CONFIG.maxSteps);
+      }
+    });
+
+    it('falls back to default maxStopContinuations when config contains negative or non-integer values', () => {
+      for (const invalid of ['-1', '0.5', '9007199254740992', '"two"']) {
+        writeFileSync(tmpPath(), `maxStopContinuations: ${invalid}\n`, 'utf8');
+        expect(loadConfig(tmpPath()).maxStopContinuations).toBe(
+          DEFAULT_CONFIG.maxStopContinuations
+        );
+      }
+    });
+
+    it('preserves minimum valid boundaries maxSteps=1 and maxStopContinuations=0', () => {
+      writeFileSync(tmpPath(), 'maxSteps: 1\nmaxStopContinuations: 0\n', 'utf8');
+      const cfg = loadConfig(tmpPath());
+      expect(cfg.maxSteps).toBe(1);
+      expect(cfg.maxStopContinuations).toBe(0);
     });
   });
 });

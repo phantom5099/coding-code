@@ -67,6 +67,7 @@ export interface HookPayloadMap {
   };
   [HOOK_POINT.AGENT_TURN_START]: HookBasePayload & {
     readonly sessionId: string;
+    readonly turnId: number;
     readonly projectPath: string;
   };
   [HOOK_POINT.AGENT_STEP_BEFORE]: HookBasePayload & {
