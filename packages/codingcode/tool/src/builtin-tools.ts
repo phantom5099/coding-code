@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
-import { AgentError } from '@codingcode/util';
+import { AgentError, normalizePath } from '@codingcode/util';
 import { McpService } from '@codingcode/mcp';
+import { manageMcpTool } from './manage-mcp.js';
 import { ToolExecutorService } from './port.js';
 import { defineTool, type ToolDefinition } from './types.js';
+
+export { manageMcpTool };
 
 const toolSearchParams = z.object({
   query: z
@@ -47,12 +50,13 @@ export const listMcpResourcesTool = defineTool<McpService, typeof listMcpResourc
   parameters: listMcpResourcesParams,
   execute: ({ server }, ctx) =>
     Effect.gen(function* () {
-      const cwd = ctx?.session?.cwd;
-      if (!cwd) {
+      const rawCwd = ctx?.session?.cwd;
+      if (!rawCwd) {
         return yield* Effect.fail(
           new AgentError('SANDBOX_PATH_DENIED', 'list_mcp_resources requires project path')
         );
       }
+      const cwd = normalizePath(rawCwd);
       const mcp = yield* McpService;
       const resources = yield* mcp.listResources(cwd, server);
       if (resources.length === 0) {
@@ -83,12 +87,13 @@ export const readMcpResourceTool = defineTool<McpService, typeof readMcpResource
   parameters: readMcpResourceParams,
   execute: ({ server, uri }, ctx) =>
     Effect.gen(function* () {
-      const cwd = ctx?.session?.cwd;
-      if (!cwd) {
+      const rawCwd = ctx?.session?.cwd;
+      if (!rawCwd) {
         return yield* Effect.fail(
           new AgentError('SANDBOX_PATH_DENIED', 'read_mcp_resource requires project path')
         );
       }
+      const cwd = normalizePath(rawCwd);
       const mcp = yield* McpService;
       return yield* mcp.readResource(cwd, server, uri);
     }),
@@ -96,6 +101,7 @@ export const readMcpResourceTool = defineTool<McpService, typeof readMcpResource
 
 export const CORE_META_TOOLS: readonly ToolDefinition<any, any>[] = [
   toolSearchTool,
+  manageMcpTool,
   listMcpResourcesTool,
   readMcpResourceTool,
 ];

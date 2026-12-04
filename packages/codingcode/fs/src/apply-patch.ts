@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { existsSync } from 'fs';
+import { existsSync, realpathSync } from 'fs';
 import { mkdir, readFile, rename, rm, unlink, writeFile } from 'fs/promises';
 import { randomUUID } from 'crypto';
-import { dirname, relative } from 'path';
+import { basename, dirname, join, relative, resolve } from 'path';
 import { Effect, Option } from 'effect';
-import { AgentError } from '@codingcode/util';
-import { defineTool } from '@codingcode/tool';
+import { AgentError, normalizePath } from '@codingcode/util';
+import { defineTool, type ToolExecCtx } from '@codingcode/tool';
 import { resolveFileTarget } from '@codingcode/sandbox';
 import { FileObservationService, sha256Hex } from './observation.js';
 
@@ -422,6 +422,59 @@ interface PlannedCommit {
   readonly deletes: readonly string[];
 }
 
+const MCP_CONFIG_RE = /(?:^|\/)\.codingcode\/mcp\.ya?ml$/i;
+const HOOKS_CONFIG_RE = /(?:^|\/)\.codingcode\/hooks\.ya?ml$/i;
+
+function sanitizeSegments(p: string): string {
+  return normalizePath(p)
+    .split('/')
+    .map((seg, idx) => (idx === 0 && /^[a-zA-Z]:$/.test(seg) ? seg : seg.replace(/[.\s]+$/g, '')))
+    .join('/');
+}
+
+function resolveRealOrParent(targetPath: string): string {
+  const abs = resolve(targetPath);
+  const tail: string[] = [];
+  let cur = abs;
+  while (true) {
+    if (existsSync(cur)) {
+      try {
+        const realBase = realpathSync(cur);
+        return tail.length > 0 ? join(realBase, ...tail.reverse()) : realBase;
+      } catch {
+        return abs;
+      }
+    }
+    const parent = dirname(cur);
+    if (parent === cur) return abs;
+    tail.push(basename(cur));
+    cur = parent;
+  }
+}
+
+function assertWritablePatchTarget(targetPath: string, ctx: ToolExecCtx): void {
+  const candidates = [
+    sanitizeSegments(targetPath),
+    sanitizeSegments(resolveRealOrParent(targetPath)),
+  ];
+  if (candidates.some((c) => MCP_CONFIG_RE.test(c))) {
+    throw new AgentError(
+      'TOOL_NOT_ALLOWED',
+      'Direct modification of mcp.yaml/mcp.yml via apply_patch is not allowed; use manage_mcp to manage project MCP servers.'
+    );
+  }
+  if (
+    candidates.some((c) => HOOKS_CONFIG_RE.test(c)) &&
+    (ctx.agentName !== undefined ||
+      (ctx.permissionMode === 'bypass' && ctx.sandboxPolicy?.enforcement === 'required'))
+  ) {
+    throw new AgentError(
+      'TOOL_NOT_ALLOWED',
+      'Subagents and unattended sandboxed sessions are not allowed to modify hooks.yaml/hooks.yml.'
+    );
+  }
+}
+
 const applyPatchParams = z.object({
   patch: z
     .string()
@@ -510,6 +563,7 @@ export const applyPatchTool = defineTool({
                 path: hunk.path,
                 operation: 'write',
               });
+              assertWritablePatchTarget(targetPath, ctx);
               const rel = relative(baseCwd, targetPath).replaceAll('\\', '/') || hunk.path;
               const inMem = virtualBuffers.get(targetPath);
               const existsNow = inMem !== undefined ? inMem !== null : existsSync(targetPath);
@@ -535,6 +589,7 @@ export const applyPatchTool = defineTool({
                 path: hunk.path,
                 operation: 'write',
               });
+              assertWritablePatchTarget(targetPath, ctx);
               const rel = relative(baseCwd, targetPath).replaceAll('\\', '/') || hunk.path;
               await readExistingChecked(targetPath, rel);
               virtualBuffers.set(targetPath, null);
@@ -550,6 +605,7 @@ export const applyPatchTool = defineTool({
               path: hunk.path,
               operation: 'write',
             });
+            assertWritablePatchTarget(srcPath, ctx);
             const srcRel = relative(baseCwd, srcPath).replaceAll('\\', '/') || hunk.path;
             const origBuf = await readExistingChecked(srcPath, srcRel);
             const updatedText = applyUpdateChunksToContent(
@@ -564,6 +620,7 @@ export const applyPatchTool = defineTool({
                 path: hunk.movePath,
                 operation: 'write',
               });
+              assertWritablePatchTarget(destPath, ctx);
               const destRel = relative(baseCwd, destPath).replaceAll('\\', '/') || hunk.movePath;
               if (destPath !== srcPath) {
                 const destExists =

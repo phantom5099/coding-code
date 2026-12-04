@@ -58,8 +58,10 @@ Coding Code 采用**审批决策链（Approval）**与**跨平台沙箱策略（
 - **macOS**：Seatbelt（`sandbox-exec`）配置文件限制文件读写与网络访问（完整强制）。
 - **Windows**：受限令牌（Restricted Token）+ 低完整性级别（Low Integrity Level）+ 工作区 NTFS Capability SID ACL 控制（部分强制）。
 
-### 3.4 子会话、PTC 脚本与定时任务的沙箱约束
+### 3.4 子会话、PTC 脚本、MCP 与可执行配置文件保护
 
 - **子智能体不升权与角色收窄**：子会话解析沙箱策略时强制校验 `MODE_RANK[child] <= MODE_RANK[parent]`，任何试图超越父会话沙箱等级的请求一律拒绝；`explorer` 与 `reviewer` 角色进一步强制锁定为 `read-only` 沙箱与只读工具白名单。
 - **PTC 受限脚本**：`execute_script` 始终强制收窄为 `read-only` 且禁网（`network.mode = 'none'`）的沙箱子进程运行。
+- **MCP 动态管理与工具门禁**：非只读外部 MCP 工具（`!readOnlyHint`）在默认 `askBeforeExec` 下走展示完整真实入参的标准审批确认，在 `read-only` 沙箱下直接拒绝；`manage_mcp` 的写操作仅允许顶层交互会话操作当前项目级配置，禁止子智能体及受限沙箱无人值守会话（如 Cron 定时任务）修改。
+- **可执行配置文件防旁路篡改**：`apply_patch` 禁止直接改写 `.codingcode/mcp.yaml`（统一收口至 `manage_mcp`），并禁止子智能体或受限无人值守会话篡改 `.codingcode/hooks.yaml`。
 - **定时自动化受限**：Cron 自动化任务仅允许配置为 `read-only` 或 `workspace-write` 模式。

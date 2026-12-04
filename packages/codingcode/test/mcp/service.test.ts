@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Effect } from 'effect';
+import { Effect, Fiber } from 'effect';
 import { McpService } from '@codingcode/mcp';
 import { McpLayer } from '@codingcode/mcp';
 
@@ -25,8 +25,14 @@ vi.mock('@codingcode/mcp/client', async (importOriginal) => {
       ];
       MockMcpClient.instances.push(this);
     }
+    getStderrTail() {
+      return this.config._mockStderr ?? '';
+    }
     async connect() {
       this.connectCalls++;
+      if (this.config._hangConnect) {
+        await this.config._hangConnect;
+      }
       if (this.config._mockFail) throw new Error('boom');
     }
     async listTools() {
@@ -216,6 +222,89 @@ describe('McpService（syncConnections / listProjectMcpTools / status）', () =>
         expect(specs[1]!.readOnlyHint).toBe(false);
         // execute 已绑定 client，zod 化留给 tools 层
         expect(yield* query.execute({ text: 'hello' })).toBe('mock-result');
+      })
+    );
+  });
+
+  it('配置指纹变化时 syncConnections 先断旧连接再用新配置重建连接', async () => {
+    mockConfigs = [{ ...cfg('srv', [tool('v1')]), args: ['--v1'] }];
+
+    await run(
+      Effect.gen(function* () {
+        const mcp = yield* McpService;
+        yield* mcp.syncConnections(TEST_PROJECT);
+        expect(specKeys(yield* mcp.listProjectMcpTools(TEST_PROJECT))).toEqual(['srv:v1']);
+
+        mockConfigs = [{ ...cfg('srv', [tool('v2')]), args: ['--v2'] }];
+        yield* mcp.syncConnections(TEST_PROJECT);
+        expect(specKeys(yield* mcp.listProjectMcpTools(TEST_PROJECT))).toEqual(['srv:v2']);
+      })
+    );
+
+    const created = await clients();
+    expect(created).toHaveLength(2);
+    expect(created[0]!.disconnectCalls).toBe(1);
+    expect(created[1]!.connectCalls).toBe(1);
+  });
+
+  it('activateServer 成功时返回带服务前缀的工具名，失败时断连并附带 stderr 诊断', async () => {
+    mockConfigs = [
+      cfg('ok-srv', [tool('alpha'), tool('beta')]),
+      { ...cfg('bad-srv', []), _mockFail: true, _mockStderr: 'Missing API_KEY env' },
+    ];
+
+    await run(
+      Effect.gen(function* () {
+        const mcp = yield* McpService;
+        const okRes = yield* mcp.activateServer(TEST_PROJECT, 'ok-srv');
+        expect(okRes).toEqual({ ok: true, tools: ['ok-srv:alpha', 'ok-srv:beta'] });
+
+        const badRes = yield* mcp.activateServer(TEST_PROJECT, 'bad-srv');
+        expect(badRes.ok).toBe(false);
+        if (!badRes.ok) {
+          expect(badRes.error).toContain('boom');
+          expect(badRes.error).toContain('Missing API_KEY env');
+        }
+      })
+    );
+
+    const created = await clients();
+    expect(created[1]!.disconnectCalls).toBe(1);
+  });
+
+  it('activateServer 在建连挂起期间被 Fiber.interrupt 中断时回收子进程连接', async () => {
+    let releaseHang!: () => void;
+    const hangPromise = new Promise<void>((resolve) => {
+      releaseHang = resolve;
+    });
+    mockConfigs = [{ ...cfg('hanging', [tool('t1')]), _hangConnect: hangPromise }];
+
+    await run(
+      Effect.gen(function* () {
+        const mcp = yield* McpService;
+        const fiber = yield* Effect.fork(mcp.activateServer(TEST_PROJECT, 'hanging'));
+        while ((yield* Effect.promise(() => clients())).length === 0) {
+          yield* Effect.sleep(5);
+        }
+        yield* Fiber.interrupt(fiber);
+        releaseHang();
+      })
+    );
+
+    const created = await clients();
+    expect(created).toHaveLength(1);
+    expect(created[0]!.disconnectCalls).toBe(1);
+  });
+
+  it('Windows 反斜杠路径与归一化路径共享同一工作区连接池', async () => {
+    mockConfigs = [cfg('srv', [tool('ping')])];
+
+    await run(
+      Effect.gen(function* () {
+        const mcp = yield* McpService;
+        yield* mcp.syncConnections('C:\\workspace\\demo-proj');
+        const specs = yield* mcp.listProjectMcpTools('c:/workspace/demo-proj');
+        expect(specKeys(specs)).toEqual(['srv:ping']);
       })
     );
   });

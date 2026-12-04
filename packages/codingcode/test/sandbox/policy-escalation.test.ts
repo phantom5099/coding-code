@@ -144,4 +144,34 @@ describe('sandbox baseline, escalation, and readable/writable root boundaries', 
     });
     expect(resolvedWrite).toContain('created.yaml');
   });
+
+  it('keeps non-read-only MCP ready under askBeforeExec workspace-write and denies it in read-only sandbox', () => {
+    const askReady = resolveSandboxPolicy({
+      projectPath: workspaceDir,
+      sessionId: 's-mcp-1',
+      permissionMode: 'askBeforeExec',
+      operation: { action: 'mcp', requiresConfirmation: true },
+      call: callRef,
+    });
+    const roDenied = resolveSandboxPolicy({
+      projectPath: workspaceDir,
+      sessionId: 's-mcp-2',
+      permissionMode: 'askBeforeExec',
+      requestedMode: 'read-only',
+      operation: { action: 'mcp', requiresConfirmation: true },
+      call: callRef,
+    });
+    const roReadAllowed = resolveSandboxPolicy({
+      projectPath: workspaceDir,
+      sessionId: 's-mcp-3',
+      permissionMode: 'askBeforeExec',
+      requestedMode: 'read-only',
+      operation: { action: 'mcp', requiresConfirmation: false },
+      call: callRef,
+    });
+
+    expect(askReady.kind).toBe('ready');
+    expect(roDenied.kind).toBe('deny');
+    expect(roReadAllowed.kind).toBe('ready');
+  });
 });

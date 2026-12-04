@@ -19,18 +19,18 @@ function specToDefinition(spec: McpToolSpec, deferLoading: boolean): ToolDefinit
     concurrencySafe: spec.readOnlyHint,
     compactable: true,
     deferLoading,
-    approval: { action: 'mcp', requiresConfirmation: true },
+    approval: { action: 'mcp', requiresConfirmation: !spec.readOnlyHint },
+    describeOperation: () => ({
+      action: 'mcp',
+      requiresConfirmation: !spec.readOnlyHint,
+    }),
     execute: (args, ctx) => {
       if (!ctx?.sandboxPolicy) {
         return Effect.fail(
           new AgentError('SANDBOX_POLICY_DENIED', 'MCP tool requires a sandbox policy')
         );
       }
-      if (
-        ctx.sandboxPolicy.mode !== 'danger-full-access' &&
-        ctx.sandboxPolicy.mode !== 'unrestricted' &&
-        !spec.readOnlyHint
-      ) {
+      if (ctx.sandboxPolicy.mode === 'read-only' && !spec.readOnlyHint) {
         return Effect.fail(
           new AgentError(
             'SANDBOX_POLICY_DENIED',

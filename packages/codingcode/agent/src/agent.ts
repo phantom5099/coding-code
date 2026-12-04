@@ -38,7 +38,7 @@ import { McpService } from '@codingcode/mcp';
 import { MemoryService } from '@codingcode/memory';
 import { RulesService } from '@codingcode/rules';
 import { SkillService, type Skill } from '@codingcode/skill';
-import { ToolExecutorService, type ToolBatchContext, type ToolCatalog, type ToolResult } from '@codingcode/tool';
+import { ToolExecutorService, type ToolBatchContext, type ToolResult } from '@codingcode/tool';
 import { BUILD_PROMPT, buildSystemPrompt, renderSkillBlock } from './prompt.js';
 import { DEFAULT_CONFIG, loadConfig, createLogger } from '@codingcode/infra';
 
@@ -46,7 +46,7 @@ interface AgentLoopContext {
   readonly state: SessionStoreState;
   readonly model: string;
   readonly abortSignal: AbortSignal | undefined;
-  readonly catalog: ToolCatalog;
+  readonly allowedTools?: ReadonlySet<string>;
   readonly rulesText: string;
   readonly availableSkills: ReadonlyArray<Pick<Skill, 'name' | 'description'>>;
   readonly permissionMode: PermissionMode;
@@ -203,14 +203,6 @@ export const AgentLayer = Layer.effect(
           }
           state.memorySnapshot = yield* memory.loadMemoryForPrompt(state.cwd);
 
-          const mcpTools = yield* mcp.listProjectMcpTools(normalizedCwd);
-          const catalog = yield* executor.prepare({
-            mcpTools,
-            allowedTools: opts.allowedTools,
-            deferUnactivated: true,
-            sessionId: sid,
-          });
-
           const toolEnv = yield* toolEnvPort.getToolEnv();
 
           yield* assertMediaAllowed(input, model);
@@ -248,7 +240,7 @@ export const AgentLayer = Layer.effect(
           const program = agentLoopInternal({
             state,
             model,
-            catalog,
+            allowedTools: opts.allowedTools,
             rulesText,
             availableSkills,
             abortSignal: opts.signal,
@@ -302,11 +294,10 @@ export const AgentLayer = Layer.effect(
     function agentLoopInternal(
       loop: AgentLoopContext
     ): Effect.Effect<Result<string, AgentError>, AgentError> {
-      const { state, model, abortSignal, catalog, rulesText, availableSkills, permissionMode, sandbox, emit } = loop;
+      const { state, model, abortSignal, rulesText, availableSkills, permissionMode, sandbox, emit } = loop;
       const sid = state.sessionId;
       const projectPath = state.cwd;
       const sessionKey: SessionKey = { cwd: projectPath, sessionId: sid };
-      const { lookup: toolLookup } = catalog;
 
       const emitTurnEnd = (status: 'done' | 'error' | 'maxSteps' | 'aborted') =>
         hooks.emit(HOOK_POINT.AGENT_TURN_END, {
@@ -391,6 +382,15 @@ export const AgentLayer = Layer.effect(
           }
 
           const llmMessages = [...history.right];
+          const mcpTools = yield* mcp.listProjectMcpTools(projectPath);
+          const catalog = yield* executor.prepare({
+            mcpTools,
+            allowedTools: loop.allowedTools,
+            deferUnactivated: true,
+            sessionId: sid,
+          });
+          const { lookup: toolLookup } = catalog;
+
           let content = '';
           let reasoningText = '';
           let reasoningProvider = '';

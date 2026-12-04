@@ -66,6 +66,8 @@ export function resolveSandboxPolicy(context: SandboxPolicyContext): SandboxReso
   const parent = context.parentPolicy;
   const requireEscalated = context.operation?.requireEscalated === true;
   const requiresWrite = context.operation?.workspace?.write === true;
+  const nonReadOnlyMcp =
+    context.operation?.action === 'mcp' && context.operation.requiresConfirmation === true;
   const hasWorkspacePaths = (context.operation?.workspace?.paths?.length ?? 0) > 0;
 
   const baseWritableRoots = [
@@ -123,6 +125,11 @@ export function resolveSandboxPolicy(context: SandboxPolicyContext): SandboxReso
           'This command requested elevated access outside the default workspace/network sandbox.';
       }
     }
+  } else if (nonReadOnlyMcp && requested === 'read-only') {
+    return {
+      kind: 'deny',
+      reason: 'Non-read-only MCP operation is not allowed in read-only sandbox',
+    };
   } else if (requiresWrite && requested === 'read-only') {
     if (context.permissionMode === 'askBeforeExec') {
       mode = 'workspace-write';

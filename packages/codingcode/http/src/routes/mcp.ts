@@ -15,6 +15,7 @@ function toMcpServerConfig(body: Partial<McpServerConfig>): McpServerConfig | nu
     ...(body.command !== undefined ? { command: body.command } : {}),
     ...(body.args !== undefined ? { args: body.args } : {}),
     ...(body.env !== undefined ? { env: body.env } : {}),
+    ...(body.cwd !== undefined ? { cwd: body.cwd } : {}),
     ...(body.url !== undefined ? { url: body.url } : {}),
     ...(body.headers !== undefined ? { headers: body.headers } : {}),
     ...(body.concurrency !== undefined ? { concurrency: body.concurrency } : {}),

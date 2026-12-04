@@ -444,6 +444,7 @@ describe('executeBatch 保序波次调度', () => {
   it('内置工具的 concurrencySafe 与分类表逐项一致，且无未覆盖工具', () => {
     const expected: Record<string, boolean> = {
       tool_search: true,
+      manage_mcp: false,
       list_mcp_resources: true,
       read_mcp_resource: true,
       read_file: true,

@@ -71,13 +71,13 @@
 | `skill` | 全局/项目 `SKILL.md` 发现、内置 `automation` 技能渲染及 `use_skill` 按需加载工具 |
 | `model` | `config/models.json` 模型目录解析、能力判定（vision/audio/reasoning）、Vercel AI SDK 多厂商流式与多模态工具结果适配 |
 | `hook` | 12 个钩子点的全局/项目 YAML 合并与子进程 observer / decision 执行 |
-| `mcp` | 全局/项目 `mcp.yaml` 解析（含 `${VAR}` 展开）、stdio / StreamableHTTP 连接池、多模态工具映射与 Resources 读取 |
+| `mcp` | 全局/项目 `mcp.yaml` 原始存取与运行时 `${VAR}` 展开、配置指纹热重连、单服务探活诊断（`activateServer`）、stdio / StreamableHTTP 连接池与多模态工具/Resources 映射 |
 | `session` | 会话元数据、JSONL 追加转录（含工具结果多模态 `parts` 与压缩/记忆资格戳记）、媒体资产落盘、父子会话谱系定位与历史回放折叠 |
 | `checkpoint` | Shadow Git 独立仓库变更跟踪、按轮次 Diff 预览、代码回滚与 `workspace_diff` 工具 |
 | `mailbox` | 按 `sessionId` 分区的进程内消息队列，承载子智能体终态、跨会话消息与后台任务结算（`job_settlement`）的唤醒 |
 | `sink` | 会话级有序出站帧队列（`attach` / `detach` / `emit`），定义 `FrameBody` 三族协议（含 `todo_event` 与 `ask_user_answered`） |
 | `turn` | 单会话互斥登记（`claim`）、状态/原因双轴状态机、steer 输入槽（`submit`/`drain`/`waitForSteer`）、子会话等待与级联停止 |
-| `tool` | `defineTool` 契约、Strict JSON Schema 闭合归一化、`deferLoading` 与 `tool_search` 延迟激活、MCP 资源工具及波次并发批执行器 |
+| `tool` | `defineTool` 契约、Strict JSON Schema 闭合归一化、`deferLoading` 与 `tool_search` 延迟激活、项目级 MCP 动态管理工具（`manage_mcp`）、MCP 资源工具及波次并发批执行器 |
 | `fs` | 文件与检索工具：`read_file`、`list_dir`、`view_image`、V4A 原子补丁 `apply_patch`、`search_code`、`search_files` 及会话级 SHA-256 `FileObservationService` |
 | `bash` | Shell 命令执行（`execute_command`）：对接进程沙箱、`require_escalated` 显式提权、前台超时转后台 Job 与拒绝签名提示 |
 | `jobs` | 后台任务注册表：双阈值 UTF-8 环形缓冲、游标增量读取、Steer 早退、终态落盘入箱及 `job_output` / `job_list` / `job_kill` 工具 |

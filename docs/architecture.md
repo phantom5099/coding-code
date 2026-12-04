@@ -52,14 +52,14 @@ POST /api/sessions/:id/messages
   │     否则进入新回合启动流程
   ├─ 2. 环境同步与会话装载：刷新项目规则缓存、重载用户钩子、同步项目 MCP 连接，创建新会话或加载既有会话状态
   ├─ 3. 出生互斥（落盘用户输入前）：turn.claim(sessionId) 原子占位；并发冲突直接抛 TURN_CONFLICT
-  ├─ 4. 输入落盘与帧流启动：校验多模态能力 → 准备工具目录（默认延迟隐藏 deferLoading 工具 Schema）→
-  │     落盘用户输入及显式附带的 SKILL.md 系统事件 → sink.attach(sessionId) 挂载队列 →
-  │     turn.transition(start) 投出首帧 → 派生执行 Fiber 并由 turn.arm 登记中断句柄
+  ├─ 4. 输入落盘与帧流启动：校验多模态能力 → 落盘用户输入及显式附带的 SKILL.md 系统事件 →
+  │     sink.attach(sessionId) 挂载队列 → turn.transition(start) 投出首帧 → 派生执行 Fiber 并由 turn.arm 登记中断句柄
   ├─ 5. Step 循环（0 .. maxSteps）：
   │     ├─ a. 边界吸收：先 drain steer 用户中途输入（回显 user_input 帧并落盘），
   │     │     再（step > 0 时）drain mailbox 子智能体汇报、跨会话消息与后台任务结算通知（按 uuid 幂等吸收）
   │     ├─ b. 上下文准备：投影会话消息，超阈值自动执行微压缩（依据事件 compactable 戳记）或 LLM 摘要压缩
-  │     ├─ c. 模型流式调用：动态传入当前会话已激活的 catalog.tools，实时向 sink 投递 reasoning_delta / text_delta / tool_call 帧
+  │     ├─ c. 工具快照与模型流式调用：每步动态读取项目 MCP 工具并组装本步不可变的 ToolCatalog 快照（默认延迟隐藏未激活 deferLoading 工具 Schema），
+  │     │     向 sink 实时投递 reasoning_delta / text_delta / tool_call 帧
   │     ├─ d. 无工具调用分支：触发 agent.turn.stop 决策钩子；若未续行，收尾前再次检查新到达的 steer 输入与 mailbox 消息，
   │     │     均为空时走 complete(done) 结束循环
   │     └─ e. 工具批执行分支：参数校验 → 解析 SandboxPolicy（必要时走沙箱提权确认并在回合内留存已获批路径）→ 六阶段审批链 →

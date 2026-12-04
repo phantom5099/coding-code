@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -72,6 +73,9 @@ function convertMcpContent(items: readonly RawMcpContentItem[]): ToolReturnValue
   return parts;
 }
 
+const MAX_STDERR_CHARS = 4096;
+const CONNECT_TIMEOUT_MS = 15_000;
+
 export class McpClient {
   private semaphore: TSemaphore.TSemaphore | null = null;
   private client: Client;
@@ -79,17 +83,33 @@ export class McpClient {
   private reconnectAttempts = 0;
   private maxReconnect = 3;
   private destroyed = false;
+  private stderrTail = '';
 
-  constructor(private config: McpServerConfig) {
+  constructor(
+    private config: McpServerConfig,
+    projectPath?: string
+  ) {
     this.client = new Client({ name: 'codingcode', version: '1.0.0' }, { capabilities: {} });
 
     if (config.command) {
-      this.transport = new StdioClientTransport({
+      const rawCwd = config.cwd?.trim();
+      const resolvedCwd = rawCwd
+        ? projectPath
+          ? resolve(projectPath, rawCwd)
+          : rawCwd
+        : projectPath || undefined;
+      const stdio = new StdioClientTransport({
         command: config.command,
         args: config.args ?? [],
         env: config.env,
+        ...(resolvedCwd ? { cwd: resolvedCwd } : {}),
         stderr: 'pipe',
       });
+      stdio.stderr?.on('data', (chunk: Buffer | string) => {
+        const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+        this.stderrTail = (this.stderrTail + text).slice(-MAX_STDERR_CHARS);
+      });
+      this.transport = stdio;
     } else if (config.url) {
       this.transport = new StreamableHTTPClientTransport(new URL(config.url), {
         requestInit: config.headers ? { headers: config.headers } : undefined,
@@ -99,8 +119,12 @@ export class McpClient {
     }
   }
 
+  getStderrTail(): string {
+    return this.stderrTail.trim();
+  }
+
   async connect(): Promise<void> {
-    await this.client.connect(this.transport);
+    await this.client.connect(this.transport, { timeout: CONNECT_TIMEOUT_MS });
     this.reconnectAttempts = 0;
 
     if (this.transport instanceof StdioClientTransport) {
@@ -131,7 +155,9 @@ export class McpClient {
   }
 
   async listTools(): Promise<McpRawTool[]> {
-    const result = await this.client.listTools();
+    const caps = this.client.getServerCapabilities();
+    if (caps && !caps.tools) return [];
+    const result = await this.client.listTools(undefined, { timeout: CONNECT_TIMEOUT_MS });
     return result.tools.map((t) => ({
       name: t.name,
       description: t.description ?? '',

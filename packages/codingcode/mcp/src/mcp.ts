@@ -1,6 +1,6 @@
 import { Effect, Layer } from 'effect';
 import {
-  loadMcpConfig,
+  readRawMcpConfig,
   resolveMcpConfig,
   setMcpServerEnabledConfig,
   writeMcpConfig,
@@ -10,6 +10,7 @@ import { McpService } from './port.js';
 import type {
   CreateMcpServerCommand,
   DeleteMcpServerCommand,
+  McpActivateResult,
   McpConfigOutcome,
   McpRawTool,
   McpResourceDescriptor,
@@ -19,14 +20,26 @@ import type {
   SetMcpServerEnabledCommand,
   UpdateMcpServerCommand,
 } from './types.js';
-import { createLogger } from '@codingcode/infra';
-import { AgentError, GLOBAL_CONFIG_SCOPE, type ConfigScope, type ToolReturnValue } from '@codingcode/util';
+import { createLogger, mergeNamed } from '@codingcode/infra';
+import {
+  AgentError,
+  GLOBAL_CONFIG_SCOPE,
+  normalizePath,
+  stableJson,
+  type ConfigScope,
+  type ToolReturnValue,
+} from '@codingcode/util';
 
 const logger = createLogger();
 
 interface ServerEntry {
   readonly client: McpClient;
   readonly rawTools: readonly McpRawTool[];
+  readonly fingerprint: string;
+}
+
+function configFingerprint(projectPath: string, config: McpServerConfig): string {
+  return stableJson({ projectPath, config });
 }
 
 export const McpLayer = Layer.effect(
@@ -51,31 +64,43 @@ export const McpLayer = Layer.effect(
       );
     }
 
-    function doConnect(target: {
-      readonly projectPath: string;
-      readonly config: McpServerConfig;
-    }): Effect.Effect<void> {
-      return Effect.gen(function* () {
-        const { projectPath, config } = target;
-        const projectClients = getProjectClients(projectPath);
-        if (projectClients.has(config.name)) return;
-
-        const result = yield* Effect.tryPromise(async () => {
-          const client = new McpClient(config);
-          await client.connect();
-          const rawTools = await client.listTools();
-          return { client, rawTools };
+    function connectAndInspect(
+      projectPath: string,
+      config: McpServerConfig
+    ): Effect.Effect<ServerEntry, string> {
+      return Effect.suspend(() => {
+        let activeClient: McpClient | undefined;
+        return Effect.tryPromise({
+          try: async () => {
+            const created = new McpClient(config, projectPath);
+            activeClient = created;
+            try {
+              await created.connect();
+              const rawTools = await created.listTools();
+              return {
+                client: created,
+                rawTools,
+                fingerprint: configFingerprint(projectPath, config),
+              };
+            } catch (err) {
+              activeClient = undefined;
+              const stderr =
+                typeof created.getStderrTail === 'function' ? created.getStderrTail() : '';
+              await created.disconnect().catch(() => undefined);
+              const msg = err instanceof Error ? err.message : String(err);
+              throw new Error(stderr ? `${msg}\nStderr:\n${stderr}` : msg, { cause: err });
+            }
+          },
+          catch: (err) => (err instanceof Error ? err.message : String(err)),
         }).pipe(
-          Effect.catchAll((err) => {
-            logger.error(
-              `[MCP] Failed to connect to '${config.name}' for project '${projectPath}': ${String(err)}`
-            );
-            return Effect.succeed(undefined);
-          })
+          Effect.onInterrupt(() =>
+            Effect.promise(() => {
+              const toClose = activeClient;
+              activeClient = undefined;
+              return toClose ? toClose.disconnect().catch(() => undefined) : Promise.resolve();
+            })
+          )
         );
-
-        if (!result) return;
-        projectClients.set(config.name, result);
       });
     }
 
@@ -101,14 +126,40 @@ export const McpLayer = Layer.effect(
       });
     }
 
+    function doConnect(target: {
+      readonly projectPath: string;
+      readonly config: McpServerConfig;
+    }): Effect.Effect<void> {
+      return Effect.gen(function* () {
+        const { projectPath, config } = target;
+        const projectClients = getProjectClients(projectPath);
+        const nextFp = configFingerprint(projectPath, config);
+        const existing = projectClients.get(config.name);
+        if (existing && existing.fingerprint === nextFp) return;
+        if (existing) {
+          yield* doDisconnect({ projectPath, serverName: config.name });
+        }
+
+        const res = yield* Effect.either(connectAndInspect(projectPath, config));
+        if (res._tag === 'Left') {
+          logger.error(
+            `[MCP] Failed to connect to '${config.name}' for project '${projectPath}': ${res.left}`
+          );
+          return;
+        }
+        getProjectClients(projectPath).set(config.name, res.right);
+      });
+    }
+
     /** 开关归一：缺省（undefined）等同启用 */
     function enabledOf(server: McpServerConfig): McpServerConfig & { enabled: boolean } {
       return { ...server, enabled: server.enabled !== false };
     }
 
     return {
-      syncConnections: (projectPath: string): Effect.Effect<void> =>
+      syncConnections: (rawProjectPath: string): Effect.Effect<void> =>
         Effect.gen(function* () {
+          const projectPath = normalizePath(rawProjectPath);
           const configs = resolveMcpConfig(projectPath);
           const configNames = new Set(configs.map((c) => c.name));
 
@@ -130,8 +181,44 @@ export const McpLayer = Layer.effect(
           }
         }),
 
-      listProjectMcpTools: (projectPath: string): Effect.Effect<McpToolSpec[]> =>
+      activateServer: (
+        rawProjectPath: string,
+        serverName: string
+      ): Effect.Effect<McpActivateResult> =>
+        Effect.gen(function* () {
+          const projectPath = normalizePath(rawProjectPath);
+          const configs = resolveMcpConfig(projectPath);
+          const target = configs.find((c) => c.name === serverName);
+          if (!target) {
+            return {
+              ok: false,
+              error: `MCP server '${serverName}' not found in resolved configuration`,
+            } as const;
+          }
+          if (target.enabled === false) {
+            yield* doDisconnect({ projectPath, serverName });
+            return {
+              ok: false,
+              error: `MCP server '${serverName}' is currently disabled`,
+            } as const;
+          }
+
+          yield* doDisconnect({ projectPath, serverName });
+          const res = yield* Effect.either(connectAndInspect(projectPath, target));
+          if (res._tag === 'Left') {
+            return { ok: false, error: res.left } as const;
+          }
+
+          getProjectClients(projectPath).set(serverName, res.right);
+          return {
+            ok: true,
+            tools: res.right.rawTools.map((t) => `${serverName}:${t.name}`),
+          } as const;
+        }),
+
+      listProjectMcpTools: (rawProjectPath: string): Effect.Effect<McpToolSpec[]> =>
         Effect.sync(() => {
+          const projectPath = normalizePath(rawProjectPath);
           const projectClients = clientsByProject.get(projectPath);
           if (!projectClients) return [];
           const disabled = disabledServerNames(projectPath);
@@ -153,10 +240,11 @@ export const McpLayer = Layer.effect(
         }),
 
       listResources: (
-        projectPath: string,
+        rawProjectPath: string,
         server?: string
       ): Effect.Effect<McpResourceDescriptor[]> =>
         Effect.tryPromise(async () => {
+          const projectPath = normalizePath(rawProjectPath);
           const projectClients = clientsByProject.get(projectPath);
           if (!projectClients) return [];
           const disabled = disabledServerNames(projectPath);
@@ -173,11 +261,12 @@ export const McpLayer = Layer.effect(
         }).pipe(Effect.catchAll(() => Effect.succeed([]))),
 
       readResource: (
-        projectPath: string,
+        rawProjectPath: string,
         server: string,
         uri: string
       ): Effect.Effect<ToolReturnValue, AgentError> =>
         Effect.gen(function* () {
+          const projectPath = normalizePath(rawProjectPath);
           const projectClients = clientsByProject.get(projectPath);
           const entry = projectClients?.get(server);
           if (!entry || disabledServerNames(projectPath).has(server)) {
@@ -199,14 +288,14 @@ export const McpLayer = Layer.effect(
 
       listServers: (scope: ConfigScope): Effect.Effect<McpServerEntry[]> =>
         Effect.sync(() => {
-          const globalServers = loadMcpConfig(GLOBAL_CONFIG_SCOPE);
+          const globalServers = readRawMcpConfig(GLOBAL_CONFIG_SCOPE);
           if (scope.kind === 'global') {
             return globalServers.map((s) => ({ ...enabledOf(s), source: 'global' as const }));
           }
-          const projectServers = loadMcpConfig(scope);
+          const projectServers = readRawMcpConfig(scope);
           const globalNames = new Set(globalServers.map((s) => s.name));
           const projectNames = new Set(projectServers.map((s) => s.name));
-          return resolveMcpConfig(scope.projectPath).map((s) => {
+          return mergeNamed(globalServers, projectServers).map((s) => {
             const isFromProject = projectNames.has(s.name);
             const isFromGlobal = globalNames.has(s.name);
             return {
@@ -219,7 +308,7 @@ export const McpLayer = Layer.effect(
 
       createServer: (cmd: CreateMcpServerCommand): Effect.Effect<McpConfigOutcome> =>
         Effect.sync(() => {
-          const servers = loadMcpConfig(cmd.scope);
+          const servers = readRawMcpConfig(cmd.scope);
           if (servers.some((s) => s.name === cmd.server.name)) {
             return { ok: false, reason: 'already-exists' } as const;
           }
@@ -230,7 +319,7 @@ export const McpLayer = Layer.effect(
 
       updateServer: (cmd: UpdateMcpServerCommand): Effect.Effect<McpConfigOutcome> =>
         Effect.sync(() => {
-          const servers = loadMcpConfig(cmd.scope);
+          const servers = readRawMcpConfig(cmd.scope);
           const idx = servers.findIndex((s) => s.name === cmd.name);
           if (idx === -1) return { ok: false, reason: 'not-found' } as const;
           if (cmd.server.name !== cmd.name && servers.some((s) => s.name === cmd.server.name)) {
@@ -243,7 +332,7 @@ export const McpLayer = Layer.effect(
 
       deleteServer: (cmd: DeleteMcpServerCommand): Effect.Effect<McpConfigOutcome> =>
         Effect.sync(() => {
-          const servers = loadMcpConfig(cmd.scope);
+          const servers = readRawMcpConfig(cmd.scope);
           if (cmd.scope.kind === 'project' && !servers.some((s) => s.name === cmd.name)) {
             return { ok: false, reason: 'not-found' } as const;
           }

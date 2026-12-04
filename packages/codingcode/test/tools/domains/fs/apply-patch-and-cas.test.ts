@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { Effect } from 'effect';
@@ -251,5 +251,89 @@ describe('apply_patch V4A semantics and FileObservation CAS', () => {
     expect(unreadAttempt._tag).toBe('Left');
     expect(staleAttempt._tag).toBe('Left');
     expect(readFileSync(target, 'utf8')).toBe('v3\n');
+  });
+
+  it('blocks apply_patch from modifying .codingcode/mcp.yaml across .yml, case, trailing-dot, and symlink variants', async () => {
+    mkdirSync(join(workspaceDir, '.codingcode'), { recursive: true });
+    const blockedTargets = [
+      '.codingcode/mcp.yaml',
+      '.codingcode/mcp.yml',
+      '.codingcode/MCP.YML',
+      '.codingcode/mcp.yaml.',
+    ];
+
+    for (const relPath of blockedTargets) {
+      const patch = `*** Begin Patch\n*** Add File: ${relPath}\n+servers: []\n*** End Patch`;
+      const exit = await Effect.runPromiseExit(applyPatchTool.execute({ patch }, makeCtx()));
+      expect(exit._tag, relPath).toBe('Failure');
+    }
+
+    const mcpPath = join(workspaceDir, '.codingcode', 'mcp.yaml');
+    writeFileSync(mcpPath, 'servers: []\n', 'utf8');
+    const linkPath = join(workspaceDir, 'mcp-link.txt');
+    let symlinkCreated = false;
+    try {
+      symlinkSync(mcpPath, linkPath);
+      symlinkCreated = true;
+    } catch {
+      // Windows non-elevated account without Developer Mode may disallow symlinks
+    }
+
+    if (symlinkCreated) {
+      const unrestrictedCtx = {
+        ...makeCtx('sym-sess'),
+        sandboxPolicy: {
+          ...testSandboxPolicy(workspaceDir),
+          mode: 'unrestricted' as const,
+          enforcement: 'disabled' as const,
+        },
+      };
+      const symExit = await Effect.runPromiseExit(
+        applyPatchTool.execute(
+          { patch: '*** Begin Patch\n*** Update File: mcp-link.txt\n@@\n-servers: []\n+servers:\n*** End Patch' },
+          unrestrictedCtx
+        )
+      );
+      expect(symExit._tag).toBe('Failure');
+      expect(readFileSync(mcpPath, 'utf8')).toBe('servers: []\n');
+    }
+  });
+
+  it('blocks subagents and unattended sandboxed bypass sessions from patching .codingcode/hooks.yaml or .yml while allowing interactive root sessions', async () => {
+    mkdirSync(join(workspaceDir, '.codingcode'), { recursive: true });
+    const hooksYmlPatch = '*** Begin Patch\n*** Add File: .codingcode/hooks.yml\n+hooks: []\n*** End Patch';
+
+    const subagentExit = await Effect.runPromiseExit(
+      applyPatchTool.execute(
+        { patch: hooksYmlPatch },
+        { ...makeCtx('sub-sess'), agentName: 'worker-1' }
+      )
+    );
+    expect(subagentExit._tag).toBe('Failure');
+
+    const cronBypassExit = await Effect.runPromiseExit(
+      applyPatchTool.execute(
+        { patch: hooksYmlPatch },
+        {
+          ...makeCtx('cron-sess'),
+          permissionMode: 'bypass',
+          sandboxPolicy: {
+            ...testSandboxPolicy(workspaceDir),
+            mode: 'workspace-write',
+            enforcement: 'required',
+          },
+        }
+      )
+    );
+    expect(cronBypassExit._tag).toBe('Failure');
+    expect(existsSync(join(workspaceDir, '.codingcode', 'hooks.yml'))).toBe(false);
+
+    await Effect.runPromise(
+      applyPatchTool.execute(
+        { patch: '*** Begin Patch\n*** Add File: .codingcode/hooks.yaml\n+hooks: []\n*** End Patch' },
+        { ...makeCtx('root-sess'), permissionMode: 'askBeforeExec' }
+      )
+    );
+    expect(readFileSync(join(workspaceDir, '.codingcode', 'hooks.yaml'), 'utf8')).toBe('hooks: []\n');
   });
 });

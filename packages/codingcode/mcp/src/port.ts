@@ -4,6 +4,7 @@ import type { AgentError, ConfigScope, ToolReturnValue } from '@codingcode/util'
 import type {
   CreateMcpServerCommand,
   DeleteMcpServerCommand,
+  McpActivateResult,
   McpConfigOutcome,
   McpResourceDescriptor,
   McpServerEntry,
@@ -14,6 +15,7 @@ import type {
 
 export interface McpShape {
   syncConnections(projectPath: string): Effect.Effect<void>;
+  activateServer(projectPath: string, serverName: string): Effect.Effect<McpActivateResult>;
   listProjectMcpTools(projectPath: string): Effect.Effect<McpToolSpec[]>;
   listResources(projectPath: string, server?: string): Effect.Effect<McpResourceDescriptor[]>;
   readResource(

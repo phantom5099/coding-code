@@ -6,13 +6,14 @@
 
 ## 1. 内置工具一览
 
-核心引擎内置 13 个工具组共 **34 个内置工具**，在组合根统一注册。其中低频或高 Schema 开销工具默认标记为延迟加载（下表名称带 `*` 号），默认不向模型下发完整参数 Schema，仅在 `tool_search` 工具描述中附带一行名称与简介摘要，模型按需调用 `tool_search` 激活后才在下一 step 注入完整 JSON Schema。
+核心引擎内置 13 个工具组共 **35 个内置工具**，在组合根统一注册。其中低频或高 Schema 开销工具默认标记为延迟加载（下表名称带 `*` 号），默认不向模型下发完整参数 Schema，仅在 `tool_search` 工具描述中附带一行名称与简介摘要，模型按需调用 `tool_search` 激活后才在下一 step 注入完整 JSON Schema。
 
-### 1.1 元工具与 MCP 资源（`@codingcode/tool`）
+### 1.1 元工具、动态 MCP 管理与资源（`@codingcode/tool`）
 
 | 工具名 | 用途 | 主要参数 |
 |---|---|---|
 | `tool_search` | 按关键字搜索并激活延迟加载工具（含带 `*` 的内置工具与超阈值外部 MCP 工具），使其完整 Schema 在下一 step 生效 | `query`（关键字或 `'*'` 列出全部） |
+| `manage_mcp` | 查看、新增、更新、启用、禁用或删除项目级 `.codingcode/mcp.yaml` 服务配置，写后立即重连探活并使新挂载的 `<server>:<tool>` 在下一 step 可直接调用（仅限顶层会话修改，禁止子智能体与受限无人值守会话调用写操作） | `action`（`'list' \| 'add' \| 'update' \| 'remove' \| 'enable' \| 'disable'`）、`name?`、`command?`、`args?`、`env?`、`cwd?`、`url?`、`headers?`、`enabled?`、`concurrency?`、`autoReconnect?` |
 | `list_mcp_resources`* | 列出当前项目已连接 MCP 服务暴露的资源列表 | `server?`（可选服务名过滤） |
 | `read_mcp_resource`* | 读取指定 MCP 服务的资源文本或二进制媒体内容 | `server`、`uri` |
 
@@ -124,12 +125,16 @@ servers:
 | `enabled` | `boolean` | `true` | 设为 `false` 时不建立连接且屏蔽其工具（可在项目层写最小补丁单独禁用某个全局服务） |
 | `command` | `string` | — | 提供该字段时采用 `stdio` 子进程传输 |
 | `args` | `string[]` | — | `stdio` 子进程命令行参数 |
-| `env` | `Record<string, string>` | — | `stdio` 子进程附加环境变量 |
+| `env` | `Record<string, string>` | — | `stdio` 子进程附加环境变量（凭据通过 `${VAR_NAME}` 引用） |
+| `cwd` | `string` | 项目根目录 | `stdio` 子进程启动工作目录 |
 | `url` | `string` | — | 未提供 `command` 时采用 `StreamableHTTP` 远程传输 |
-| `headers` | `Record<string, string>` | — | `StreamableHTTP` 请求头 |
+| `headers` | `Record<string, string>` | — | `StreamableHTTP` 请求头（凭据通过 `${VAR_NAME}` 引用） |
 | `concurrency` | `number` | `3` | 对该服务允许的最大并发工具调用数 |
 | `autoReconnect` | `boolean` | `true` | 连接断开后是否自动重连 |
 
-### 2.4 连接同步生命周期
+### 2.4 连接同步与会话内动态挂载生命周期
 
-MCP 连接按工作区路径隔离维护。每个回合启动时自动比对最新合并配置与当前连接：新增启用项自动连接并拉取工具列表，禁用或删除项自动断开清理；单个 MCP 服务连接失败只记录日志，不阻塞主会话继续运行。
+MCP 连接按工作区路径隔离维护并保存运行时配置指纹：
+- **回合间同步**：每个回合启动时自动比对最新合并配置与当前连接指纹——新增或配置变更项自动重连并拉取工具列表，禁用或删除项自动断开清理；启动期单个服务连接失败只记录日志，不阻塞主会话运行。
+- **回合内自挂载**：顶层会话可通过 `manage_mcp` 在回合中按需向 `<project>/.codingcode/mcp.yaml` 添加或启用 MCP 服务并立即探活（失败时返回底层错误与子进程 `stderr` 尾部供修正），每个推理 step 头部动态刷新工具快照，使新挂载工具在同一回合的下一 step 立即可调。
+- **按注解差异化审批**：声明了 `annotations.readOnlyHint: true` 的外部 MCP 工具按只读放行且允许同批并发；未声明或为 `false` 的非只读 MCP 工具走标准审批确认，并在 `read-only` 沙箱下禁止调用。

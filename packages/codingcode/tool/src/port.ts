@@ -29,6 +29,7 @@ export class ToolRegistryService extends Context.Tag('ToolRegistry')<
 
 export interface ToolExecutorShape {
   prepare(mcpToolsOrOpts?: McpToolSpec[] | PrepareToolsOptions): Effect.Effect<ToolCatalog>;
+  activateTools(sessionId: string, toolNames: readonly string[]): void;
   searchAndActivateDeferred(sessionId: string, query: string): ToolDescription[];
   parseCall(toolCall: ToolCall, toolLookup: ToolLookup): Effect.Effect<ParsedToolCall, AgentError>;
   prepareBatch(req: PrepareToolBatchRequest): Effect.Effect<PreparedToolBatch>;

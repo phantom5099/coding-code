@@ -334,11 +334,18 @@ export const ToolExecutorLayer = Layer.effect(
       });
     }
 
+    function activateTools(sessionId: string, toolNames: readonly string[]): void {
+      const set = activatedSetFor(sessionId);
+      for (const name of toolNames) {
+        if (name) set.add(name);
+      }
+    }
+
     function searchAndActivateDeferred(sessionId: string, query: string): ToolDescription[] {
       const catalog = catalogBySession.get(sessionId) ?? catalogBySession.get('');
       return catalog?.searchDeferred ? catalog.searchDeferred(query) : [];
     }
 
-    return { prepare, searchAndActivateDeferred, parseCall, prepareBatch, executeBatch };
+    return { prepare, activateTools, searchAndActivateDeferred, parseCall, prepareBatch, executeBatch };
   })
 );
