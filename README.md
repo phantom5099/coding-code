@@ -94,6 +94,7 @@ if (submitted.kind === 'turn') {
 │  http / app  ──► agent (纯 ReAct 循环) ◄── subagent / scheduler│
 │  turn · sink · mailbox · approval · sandbox · tool · mcp     │
 │  session · context · memory · checkpoint · hook · skill      │
+│  model · transcription · rules · infra · util                │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -105,7 +106,7 @@ if (submitted.kind === 'turn') {
 
 | 主题 | 说明 | 链接 |
 |---|---|---|
-| 系统架构 | 三层拓扑、27 子包分层、回合状态机、子智能体与 Mailbox 机制 | [docs/architecture.md](docs/architecture.md) |
+| 系统架构 | 三层拓扑、28 子包分层、回合状态机、子智能体与 Mailbox 机制 | [docs/architecture.md](docs/architecture.md) |
 | 配置与规则 | `~/.codingcode/config.yaml`、`rules.md`、`AGENTS.md` 与数据目录 | [docs/guide/configuration.md](docs/guide/configuration.md) |
 | 权限与沙箱 | 权限模式、六阶段审批决策链、沙箱隔离与提权确认 | [docs/guide/security-sandbox.md](docs/guide/security-sandbox.md) |
 | 工具与 MCP | 6 域内置工具一览与全局/项目级 `mcp.yaml` 接入 | [docs/guide/tools-and-mcp.md](docs/guide/tools-and-mcp.md) |

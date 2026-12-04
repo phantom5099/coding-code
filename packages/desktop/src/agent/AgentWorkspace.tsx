@@ -6,6 +6,9 @@ import {
   ShieldCheck,
   Shield,
   Paperclip,
+  Mic,
+  Check,
+  RotateCcw,
   X,
   GripVertical,
   Pencil,
@@ -20,7 +23,10 @@ import {
   setAgentConfig,
   stopAllSubagents,
   listSkills,
+  getTranscriptionConfig,
 } from '../lib/core-api';
+import { useVoiceDictation } from '../hooks/useVoiceDictation';
+import { insertTranscriptAtSelection } from '../lib/wav-encoder';
 import MessageStream from './MessageStream';
 import TodoPanel from './TodoPanel';
 import ApprovalPanel from './ApprovalPanel';
@@ -315,6 +321,54 @@ function InputBox({
   const [skillIndex, setSkillIndex] = useState(0);
   const skillMenuRef = useRef<HTMLDivElement>(null);
   const [pickedPaths, setPickedPaths] = useState<Record<string, string>>({});
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const textRef = useRef(text);
+  textRef.current = text;
+  const selectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+
+  useEffect(() => {
+    let active = true;
+    getTranscriptionConfig()
+      .then((cfg) => {
+        if (active) setVoiceEnabled(cfg.enabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleTranscriptInserted = useCallback((transcript: string) => {
+    const current = textRef.current;
+    const el = textareaRef.current;
+    const selStart = el ? (el.selectionStart ?? selectionRef.current.start) : selectionRef.current.start;
+    const selEnd = el ? (el.selectionEnd ?? selectionRef.current.end) : selectionRef.current.end;
+    const { nextText, nextCaret } = insertTranscriptAtSelection(current, selStart, selEnd, transcript);
+    setText(nextText);
+    selectionRef.current = { start: nextCaret, end: nextCaret };
+    requestAnimationFrame(() => {
+      const node = textareaRef.current;
+      if (node) {
+        node.focus();
+        node.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  }, []);
+
+  const getVoicePromptHint = useCallback(() => {
+    const hints: string[] = [];
+    if (workspace.name) hints.push(workspace.name);
+    const tail = textRef.current.slice(-120).trim();
+    if (tail) hints.push(tail);
+    return hints.length > 0 ? hints.join(' | ').slice(0, 200) : undefined;
+  }, [workspace.name]);
+
+  const dictation = useVoiceDictation({
+    onTranscript: handleTranscriptInserted,
+    onNotice: setNotice,
+    getPromptHint: getVoicePromptHint,
+  });
+  const { clearLastFailed } = dictation;
 
   useEffect(() => {
     if (!workspace.rootPath) return;
@@ -476,6 +530,7 @@ function InputBox({
     setText('');
     setAttachments([]);
     setNotice(null);
+    clearLastFailed();
     setPickedPaths({});
     setSkillMenu(null);
     if (isStreaming) {
@@ -495,6 +550,7 @@ function InputBox({
     workspace.rootPath,
     pickedPaths,
     skillOptions,
+    clearLastFailed,
   ]);
 
   /** 编辑队列项：文本回输入框、本地媒体回附件条、该项消失 */
@@ -585,7 +641,9 @@ function InputBox({
         }`}
       >
         {/* Row 0: 附件条 + 提示 */}
-        {(attachments.length > 0 || notice) && (
+        {(attachments.length > 0 ||
+          notice ||
+          (dictation.lastFailedBlob && dictation.phase === 'idle')) && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3">
             {attachments.map((a) => (
               <div key={a.id} className="relative group/att">
@@ -611,16 +669,84 @@ function InputBox({
               </div>
             ))}
             {notice && <span className="text-[12px] text-[var(--accent-danger)]">{notice}</span>}
+            {dictation.lastFailedBlob && dictation.phase === 'idle' && (
+              <button
+                type="button"
+                onClick={() => {
+                  void dictation.retryLastFailed();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[12px] bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-hover)] transition-colors"
+              >
+                <RotateCcw size={11} />
+                <span>重试转写</span>
+              </button>
+            )}
           </div>
         )}
-        {/* Row 1: textarea + attach + send button side by side */}
+        {/* 语音录制状态条（对标 Codex Composer Voice Strip） */}
+        {dictation.phase === 'recording' && (
+          <div className="mx-4 mt-3 px-3 py-2 rounded-xl bg-[var(--bg-hover)] border border-[var(--border-hover)] flex items-center gap-3">
+            <span className="w-2 h-2 rounded-full bg-[var(--accent-danger)] animate-pulse shrink-0" />
+            <span className="text-[12px] tabular-nums text-[var(--text-secondary)] shrink-0">
+              {`${Math.floor(dictation.elapsedSeconds / 60)}:${String(dictation.elapsedSeconds % 60).padStart(2, '0')}`}
+            </span>
+            <div
+              aria-hidden="true"
+              className="flex-1 h-5 flex items-center gap-[3px] overflow-hidden"
+            >
+              {dictation.levels.map((lv, idx) => (
+                <span
+                  key={idx}
+                  style={{ height: `${Math.max(18, Math.round(lv * 100))}%` }}
+                  className="flex-1 max-w-[4px] rounded-full bg-[var(--accent-primary)] transition-[height] duration-75"
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void dictation.cancelRecording();
+              }}
+              aria-label="取消录音"
+              title="取消录音"
+              className="w-7 h-7 shrink-0 flex items-center justify-center rounded-full text-[var(--text-placeholder)] hover:text-[var(--accent-danger)] hover:bg-[var(--bg-card)] transition-colors"
+            >
+              <X size={14} strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void dictation.finishRecording();
+              }}
+              aria-label="完成录音并转写"
+              title="完成录音并转写"
+              className="w-7 h-7 shrink-0 flex items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--text-inverse)] hover:opacity-90 transition-opacity"
+            >
+              <Check size={14} strokeWidth={2.2} />
+            </button>
+          </div>
+        )}
+        {/* Row 1: textarea + attach + voice + send button side by side */}
         <div className="flex items-center gap-2 pr-3">
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={(e) =>
-              handleChange(e.target.value, e.target.selectionStart ?? e.target.value.length)
-            }
+            onChange={(e) => {
+              const caret = e.target.selectionStart ?? e.target.value.length;
+              selectionRef.current = {
+                start: caret,
+                end: e.target.selectionEnd ?? caret,
+              };
+              dictation.clearLastFailed();
+              handleChange(e.target.value, caret);
+            }}
+            onSelect={(e) => {
+              const el = e.currentTarget;
+              selectionRef.current = {
+                start: el.selectionStart ?? el.value.length,
+                end: el.selectionEnd ?? el.value.length,
+              };
+            }}
             onPaste={onPaste}
             onKeyDown={(e) => {
               if (skillMenu && candidates.length > 0) {
@@ -646,10 +772,12 @@ function InputBox({
               }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                handleSend();
+                if (dictation.phase === 'idle') {
+                  handleSend();
+                }
               }
             }}
-            placeholder="可向 AI 询问任何事"
+            placeholder={dictation.phase === 'transcribing' ? '正在转写语音...' : '可向 AI 询问任何事'}
             rows={1}
             className="flex-1 bg-transparent px-5 pt-4 pb-3 text-[15px] text-[var(--text-primary)] placeholder-[var(--text-disabled)] resize-none outline-none leading-relaxed disabled:opacity-50"
           />
@@ -681,6 +809,39 @@ function InputBox({
           >
             <Paperclip size={16} strokeWidth={1.8} />
           </button>
+          {voiceEnabled && dictation.phase === 'idle' && (
+            <button
+              type="button"
+              onClick={() => {
+                const el = textareaRef.current;
+                if (el) {
+                  selectionRef.current = {
+                    start: el.selectionStart ?? el.value.length,
+                    end: el.selectionEnd ?? el.value.length,
+                  };
+                }
+                void dictation.startRecording();
+              }}
+              aria-label="语音输入"
+              title="语音转文字"
+              className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full text-[var(--text-placeholder)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <Mic size={16} strokeWidth={1.8} />
+            </button>
+          )}
+          {dictation.phase === 'transcribing' && (
+            <button
+              type="button"
+              onClick={() => {
+                void dictation.cancelRecording();
+              }}
+              aria-label="取消语音转写"
+              title="正在转写语音（点击取消）"
+              className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            >
+              <span className="w-4 h-4 border-2 border-[var(--accent-primary)] border-t-transparent rounded-full animate-spin" />
+            </button>
+          )}
           {/* Send / Stop — vertically centered to the right of textarea */}
           {isStreaming ? (
             <div className="shrink-0">
@@ -699,7 +860,9 @@ function InputBox({
             <button
               type="button"
               onClick={handleSend}
-              disabled={!text.trim() && attachments.length === 0}
+              disabled={
+                dictation.phase !== 'idle' || (!text.trim() && attachments.length === 0)
+              }
               aria-label="发送消息"
               title="发送消息"
               className="w-9 h-9 shrink-0 flex items-center justify-center bg-[var(--btn-send-bg)] disabled:bg-[var(--bg-card)] disabled:text-[var(--text-disabled)] text-[var(--text-inverse)] rounded-full transition-colors"

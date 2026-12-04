@@ -15,6 +15,7 @@ export interface IpcChannels {
   'git:status': (cwd: string) => Promise<GitStatus>;
   'git:branches': (cwd: string) => Promise<string[]>;
   'git:switchBranch': (cwd: string, branch: string) => Promise<void>;
+  'media:ensureMicrophoneAccess': () => Promise<{ granted: boolean; status: string }>;
 }
 
 export interface IpcEvents {

@@ -5,12 +5,14 @@ import McpPanel from './McpPanel';
 import HooksPanel from './HooksPanel';
 import SkillPanel from './SkillPanel';
 import AgentConfigPanel from './AgentConfigPanel';
+import TranscriptionPanel from './TranscriptionPanel';
 
-type Section = 'theme' | 'mcp' | 'hooks' | 'skills' | 'agent-config';
+type Section = 'theme' | 'mcp' | 'hooks' | 'skills' | 'agent-config' | 'transcription';
 
 const NAV_ITEMS: { id: Section; label: string }[] = [
   { id: 'theme', label: '主题' },
   { id: 'agent-config', label: '执行配置' },
+  { id: 'transcription', label: '语音输入' },
   { id: 'mcp', label: 'MCP 服务器' },
   { id: 'hooks', label: '钩子' },
   { id: 'skills', label: 'Skills' },
@@ -77,6 +79,7 @@ export default function GlobalSettingsPage() {
             </div>
           )}
           {section === 'agent-config' && <AgentConfigPanel />}
+          {section === 'transcription' && <TranscriptionPanel />}
           {section === 'mcp' && <McpPanel global />}
           {section === 'hooks' && <HooksPanel global />}
           {section === 'skills' && <SkillPanel global />}

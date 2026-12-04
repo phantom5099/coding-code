@@ -23,6 +23,7 @@ export type {
   CreateAutomationInput,
   UpdateAutomationInput,
 } from '@codingcode/scheduler';
+export type { TranscriptionResult } from '@codingcode/transcription';
 export type {
   AgentConfigView,
   ForkResult,
@@ -30,5 +31,8 @@ export type {
   RollbackContextResult,
   RunAutomationResult,
   SkillEntry,
+  TranscriptionConfigView,
+  TranscriptionDriver,
+  UpdateTranscriptionConfigInput,
   WireInputPart as InputPart,
 } from '@codingcode/http';

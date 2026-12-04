@@ -23,6 +23,7 @@
     { "path": "../approval" },
     { "path": "../askuser" },
     { "path": "../infra" },
+    { "path": "../transcription" },
     { "path": "../agent" },
     { "path": "../scheduler" },
     { "path": "../subagent" }

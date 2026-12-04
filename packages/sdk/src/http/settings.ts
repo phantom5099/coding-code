@@ -107,6 +107,14 @@ export function createHttpSettingsClient(
     }): Promise<void> {
       await apiPut(`/api/sessions/${input.sessionId}/permission-mode`, input);
     },
+
+    async getTranscriptionConfig() {
+      return apiGet('/api/settings/transcription');
+    },
+
+    async updateTranscriptionConfig(patch) {
+      return apiPut('/api/settings/transcription', patch);
+    },
   };
 }
 

@@ -12,6 +12,7 @@
     { "path": "../sandbox" },
     { "path": "../askuser" },
     { "path": "../infra" },
+    { "path": "../transcription" },
     { "path": "../checkpoint" },
     { "path": "../rules" },
     { "path": "../skill" },

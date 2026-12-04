@@ -8,7 +8,7 @@
 
 Coding Code 按三层解耦构建：
 
-1. **核心引擎（`packages/codingcode/*`）**：以独立 Node.js 进程运行，内部拆分为 27 个单向无环依赖（DAG）的 `@codingcode/*` 子包，由 Effect `Layer` 在唯一组合根 `@codingcode/app` 中装配。
+1. **核心引擎（`packages/codingcode/*`）**：以独立 Node.js 进程运行，内部拆分为 28 个单向无环依赖（DAG）的 `@codingcode/*` 子包，由 Effect `Layer` 在唯一组合根 `@codingcode/app` 中装配。
 2. **客户端契约层（`packages/sdk`）**：零重运行时依赖的 TypeScript HTTP/SSE 客户端，所有帧协议与业务 DTO 直接重导出核心拥有者包类型，并在边界对 SSE 帧做结构校验。
 3. **桌面交互层（`packages/desktop`）**：Electron 主进程负责拉起后端服务与工作区原生操作，React 渲染进程只通过 `@codingcode/sdk` 消费会话与流式帧。
 
@@ -22,7 +22,7 @@ Coding Code 按三层解耦构建：
 
 ## 2. 核心子包分层
 
-`packages/codingcode/` 下的 27 个子包按职责分为四层（完整依赖表见 [packages/codingcode/AGENTS.md](../packages/codingcode/AGENTS.md)）：
+`packages/codingcode/` 下的 28 个子包按职责分为四层（完整依赖表见 [packages/codingcode/AGENTS.md](../packages/codingcode/AGENTS.md)）：
 
 ```text
 组合根与入口      app (layer.ts 装配 + cli.ts 启动) ──► http (@effect/platform 路由与 SSE)
@@ -35,7 +35,7 @@ Coding Code 按三层解耦构建：
 中层策略与通道    turn · sink · mailbox · approval · askuser · context · memory · tool
                   内置工具域包：fs · bash · web · todo (与 askuser / subagent 在 app 统一注册)
                                            │
-基础设施与原语    session · checkpoint · sandbox · model · mcp · hook · skill · rules · infra · util
+基础设施与原语    session · checkpoint · sandbox · model · transcription · mcp · hook · skill · rules · infra · util
 ```
 
 把内置工具域包与 `subagent` 工具统一收拢在 `app/src/layer.ts` 注册进 `ToolRegistry`，彻底消除了 `agent ↔ tool ↔ subagent` 之间的循环依赖。
