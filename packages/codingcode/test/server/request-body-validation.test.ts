@@ -16,7 +16,7 @@ import { McpLayer } from '@codingcode/mcp';
 import { useTempHome } from '../helpers/temp-home.js';
 
 // 全局层落在临时 home，避免写坏开发机的 ~/.codingcode
-useTempHome('codingcode-test-body-');
+const tempHome = useTempHome('codingcode-test-body-');
 
 let projectDir: string;
 // 校验失败在任何 Effect 之前就返回，故 400 用例不需要任何服务；跑通写路径只需要
@@ -126,5 +126,47 @@ describe('POST /api/automations —— 四个必填项', () => {
       cron: '0 9 * * *',
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /api/settings/agent/config —— 执行参数边界校验', () => {
+  it('非普通对象请求体（null / 数组）落 400 CONFIG_INVALID，且不写 config.yaml', async () => {
+    for (const invalidBody of [null, [0], 'bad']) {
+      const res = await send(app, 'POST', '/api/settings/agent/config', invalidBody);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe('CONFIG_INVALID');
+    }
+    expect(existsSync(join(tempHome.configDir, 'config.yaml'))).toBe(false);
+  });
+
+  it('非正或超安全整数 maxSteps 落 400 CONFIG_INVALID，且不写 config.yaml', async () => {
+    for (const invalid of [0, -2, 1.5, Number.MAX_SAFE_INTEGER + 1, '10']) {
+      const res = await send(app, 'POST', '/api/settings/agent/config', { maxSteps: invalid });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe('CONFIG_INVALID');
+    }
+    expect(existsSync(join(tempHome.configDir, 'config.yaml'))).toBe(false);
+  });
+
+  it('负值、非整数或超安全整数 maxStopContinuations 落 400 CONFIG_INVALID，且不写 config.yaml', async () => {
+    for (const invalid of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, '2']) {
+      const res = await send(app, 'POST', '/api/settings/agent/config', {
+        maxStopContinuations: invalid,
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe('CONFIG_INVALID');
+    }
+    expect(existsSync(join(tempHome.configDir, 'config.yaml'))).toBe(false);
+  });
+
+  it('合法最小边界 maxSteps=1 与 maxStopContinuations=0 返回 200 并写入 config.yaml', async () => {
+    const res = await send(app, 'POST', '/api/settings/agent/config', {
+      maxSteps: 1,
+      maxStopContinuations: 0,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ maxSteps: 1, maxStopContinuations: 0 });
+    const persisted = parseYaml(readFileSync(join(tempHome.configDir, 'config.yaml'), 'utf8'));
+    expect(persisted).toMatchObject({ maxSteps: 1, maxStopContinuations: 0 });
   });
 });

@@ -327,7 +327,7 @@ export const JobRegistryLayer = Layer.scoped(
             terminateProcessTree(rec.proc);
             settleJob(rec, null, undefined, true);
           }
-          rec.ring.closeSpill();
+          rec.ring.destroySpill();
           jobs.delete(id);
         }
       });
@@ -340,7 +340,7 @@ export const JobRegistryLayer = Layer.scoped(
             terminateProcessTree(rec.proc);
             settleJob(rec, null, undefined, true);
           }
-          rec.ring.closeSpill();
+          rec.ring.destroySpill();
         }
         jobs.clear();
       })

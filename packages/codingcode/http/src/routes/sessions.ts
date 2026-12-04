@@ -1,11 +1,14 @@
 import * as HttpRouter from '@effect/platform/HttpRouter';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import {
   AgentError,
   ASK_BEFORE_EXEC_PERMISSION_MODE,
   isPermissionMode,
   type PermissionMode,
 } from '@codingcode/util';
+import { BrowserSessionService } from '@codingcode/browser';
+import { FileObservationService } from '@codingcode/fs';
+import { JobRegistryService } from '@codingcode/jobs';
 import { MailboxService } from '@codingcode/mailbox';
 import {
   SessionService,
@@ -86,8 +89,20 @@ const deleteSession: Handler = Effect.gen(function* () {
   const mailbox = yield* MailboxService;
   const turn = yield* TurnRegistryService;
   const todo = yield* TodoService;
+  const jobsOpt = yield* Effect.serviceOption(JobRegistryService);
+  const browserOpt = yield* Effect.serviceOption(BrowserSessionService);
+  const fileObsOpt = yield* Effect.serviceOption(FileObservationService);
   const sessionId = id ?? '';
   yield* turn.stopChildren(sessionId);
+  if (Option.isSome(jobsOpt)) {
+    yield* jobsOpt.value.disposeOwner(sessionId);
+  }
+  if (Option.isSome(browserOpt)) {
+    yield* browserOpt.value.disposeSession(sessionId);
+  }
+  if (Option.isSome(fileObsOpt)) {
+    fileObsOpt.value.disposeSession(sessionId);
+  }
   yield* session.deleteSession({ cwd, sessionId });
   yield* context.dispose(sessionId);
   yield* mailbox.dispose(sessionId);

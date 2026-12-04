@@ -50,6 +50,7 @@ export class Utf8RingBuffer {
   private readCursor = 0;
   private capBytes: number;
   private settled = false;
+  private disposed = false;
   private spillStream: WriteStream | null = null;
   private spillInitializing: Promise<void> | null = null;
   private pendingSpill: Buffer[] = [];
@@ -138,6 +139,16 @@ export class Utf8RingBuffer {
     }
   }
 
+  destroySpill(): void {
+    this.disposed = true;
+    this.settled = true;
+    this.pendingSpill = [];
+    if (this.spillStream) {
+      this.spillStream.destroy();
+      this.spillStream = null;
+    }
+  }
+
   private enforceCap(cap: number): void {
     if (this.buffer.length <= cap) return;
     const excess = this.buffer.length - cap;
@@ -147,7 +158,7 @@ export class Utf8RingBuffer {
   }
 
   private enqueueSpill(chunk: Buffer): void {
-    if (!this.spillTargetPath) return;
+    if (!this.spillTargetPath || this.disposed) return;
     if (this.spillStream) {
       this.spillStream.write(chunk);
       return;
@@ -157,7 +168,7 @@ export class Utf8RingBuffer {
       const target = this.spillTargetPath;
       this.spillInitializing = mkdir(dirname(target), { recursive: true })
         .then(() => {
-          if (this.settled && this.pendingSpill.length === 0) return;
+          if (this.disposed || (this.settled && this.pendingSpill.length === 0)) return;
           const stream = createWriteStream(target, { flags: 'a' });
           stream.on('error', () => undefined);
           for (const buf of this.pendingSpill) stream.write(buf);

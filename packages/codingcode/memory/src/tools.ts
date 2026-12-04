@@ -18,6 +18,10 @@ export const memoryReadTool = defineTool({
   concurrencySafe: true,
   compactable: true,
   approval: { action: 'file' },
+  describeOperation: () => ({
+    action: 'file',
+    workspace: { paths: ['.codingcode/memory.md'], write: false },
+  }),
   description:
     'Read persistent project memory (.codingcode/memory.md) containing durable conventions, architecture notes, and user preferences.',
   parameters: memoryReadParams,
@@ -46,6 +50,11 @@ export const memoryWriteTool = defineTool({
   concurrencySafe: false,
   compactable: false,
   approval: { action: 'file', requiresConfirmation: false },
+  describeOperation: () => ({
+    action: 'file',
+    requiresConfirmation: false,
+    workspace: { paths: ['.codingcode/memory.md'], write: true },
+  }),
   description:
     'Write or update persistent project memory (.codingcode/memory.md) with durable facts or user preferences across sessions.',
   parameters: memoryWriteParams,
@@ -55,6 +64,11 @@ export const memoryWriteTool = defineTool({
       if (!cwd) {
         return yield* Effect.fail(
           new AgentError('SANDBOX_PATH_DENIED', 'memory_write requires project path')
+        );
+      }
+      if (ctx.sandboxPolicy?.mode === 'read-only') {
+        return yield* Effect.fail(
+          new AgentError('SANDBOX_PATH_DENIED', 'memory_write is not allowed in read-only sandbox')
         );
       }
       const memPath = resolveMemoryPath(cwd);

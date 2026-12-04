@@ -24,6 +24,9 @@
     { "path": "../askuser" },
     { "path": "../infra" },
     { "path": "../agent" },
+    { "path": "../browser" },
+    { "path": "../fs" },
+    { "path": "../jobs" },
     { "path": "../scheduler" },
     { "path": "../subagent" }
   ]
