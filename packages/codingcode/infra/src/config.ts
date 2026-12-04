@@ -145,6 +145,7 @@ function readExistingConfig(configPath: string): Record<string, unknown> {
 }
 
 function writeConfig(configPath: string, data: Record<string, unknown>): void {
+  mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, stringifyYaml(data), 'utf8');
 }
 
@@ -244,6 +245,14 @@ export function updateTranscriptionConfig(
   updateAppConfig({ transcription: patch }, { configPath });
 }
 
+export function isValidMaxSteps(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
+export function isValidMaxStopContinuations(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function loadConfig(configPath?: string): AppConfig {
   const p = configPath ?? getUserConfigPath();
   if (!existsSync(p)) {
@@ -259,6 +268,12 @@ export function loadConfig(configPath?: string): AppConfig {
   ) as unknown as AppConfig;
   if (!isPermissionMode(merged.permissionMode)) {
     merged.permissionMode = ASK_BEFORE_EXEC_PERMISSION_MODE;
+  }
+  if (!isValidMaxSteps(merged.maxSteps)) {
+    merged.maxSteps = DEFAULT_CONFIG.maxSteps;
+  }
+  if (!isValidMaxStopContinuations(merged.maxStopContinuations)) {
+    merged.maxStopContinuations = DEFAULT_CONFIG.maxStopContinuations;
   }
   merged.transcription = normalizeTranscriptionConfig(
     (merged as unknown as Record<string, unknown>).transcription
