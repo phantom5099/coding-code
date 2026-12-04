@@ -1,0 +1,18 @@
+{
+  "name": "@codingcode/jobs",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@codingcode/util": "workspace:*",
+    "@codingcode/sandbox": "workspace:*",
+    "@codingcode/session": "workspace:*",
+    "@codingcode/mailbox": "workspace:*",
+    "@codingcode/turn": "workspace:*",
+    "@codingcode/tool": "workspace:*",
+    "effect": "^3.21.2",
+    "zod": "^4.4.3"
+  }
+}

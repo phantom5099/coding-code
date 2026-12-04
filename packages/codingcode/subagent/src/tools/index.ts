@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '@codingcode/tool';
 import { spawnAgentTool } from './spawn.js';
+import { spawnAgentsBatchTool } from './batch.js';
 import {
   waitAgentTool,
   SUBAGENT_WAIT_MIN_MS,
@@ -13,6 +14,7 @@ import { listAgentsTool } from './list.js';
 
 export {
   spawnAgentTool,
+  spawnAgentsBatchTool,
   waitAgentTool,
   SUBAGENT_WAIT_MIN_MS,
   SUBAGENT_WAIT_DEFAULT_MS,
@@ -25,6 +27,7 @@ export {
 
 export const SUBAGENT_TOOLS: readonly ToolDefinition<any, any>[] = [
   spawnAgentTool,
+  spawnAgentsBatchTool,
   waitAgentTool,
   resumeAgentTool,
   sendMessageTool,

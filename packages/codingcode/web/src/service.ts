@@ -1,6 +1,11 @@
-import { loadConfig, type WebConfig } from '@codingcode/infra';
+import { DEFAULT_WEB, loadConfig, type WebConfig, type WebSearchProviderId } from '@codingcode/infra';
 import { createDeepSeekWebProviders } from './providers/deepseek-api.js';
 import { createHttpFetchProvider } from './providers/http-fetch.js';
+import {
+  createBraveSearchProvider,
+  createOpenAISearchProvider,
+  createTavilySearchProvider,
+} from './providers/search-providers.js';
 import type {
   WebFetchProvider,
   WebFetchRequest,
@@ -55,12 +60,49 @@ export interface WebService {
   fetch(req: WebFetchRequest): Promise<WebFetchResult>;
 }
 
+function hasEnvKey(envName: string | undefined): boolean {
+  return Boolean(envName && process.env[envName]?.trim());
+}
+
+function pickSearchProviderId(cfg: WebConfig): Exclude<WebSearchProviderId, 'auto'> {
+  if (cfg.searchProvider && cfg.searchProvider !== 'auto') {
+    return cfg.searchProvider;
+  }
+  const activeKeyEnv = loadConfig().activeModel?.apiKeyEnv ?? '';
+  if (activeKeyEnv === cfg.openai.apiKeyEnv && hasEnvKey(cfg.openai.apiKeyEnv)) {
+    return 'openai';
+  }
+  if (hasEnvKey(cfg.tavily.apiKeyEnv)) return 'tavily';
+  if (hasEnvKey(cfg.brave.apiKeyEnv)) return 'brave';
+  if (hasEnvKey(cfg.openai.apiKeyEnv)) return 'openai';
+  if (hasEnvKey(cfg.deepseek.apiKeyEnv)) return 'deepseek';
+  return 'deepseek';
+}
+
 export function createWebService(webConfig?: WebConfig): WebService {
-  const cfg = webConfig ?? loadConfig().web;
+  const loaded = webConfig ?? loadConfig().web;
+  const cfg: WebConfig = {
+    ...DEFAULT_WEB,
+    ...loaded,
+    deepseek: { ...DEFAULT_WEB.deepseek, ...loaded.deepseek },
+    tavily: { ...DEFAULT_WEB.tavily, ...loaded.tavily },
+    brave: { ...DEFAULT_WEB.brave, ...loaded.brave },
+    openai: { ...DEFAULT_WEB.openai, ...loaded.openai },
+  };
+
   const deepseek = createDeepSeekWebProviders(cfg.deepseek);
   const httpFetch = createHttpFetchProvider();
 
-  const searchProvider: WebSearchProvider = deepseek.searchProvider;
+  const resolvedId = pickSearchProviderId(cfg);
+  const searchProvider: WebSearchProvider =
+    resolvedId === 'tavily'
+      ? createTavilySearchProvider(cfg.tavily)
+      : resolvedId === 'brave'
+        ? createBraveSearchProvider(cfg.brave)
+        : resolvedId === 'openai'
+          ? createOpenAISearchProvider(cfg.openai)
+          : deepseek.searchProvider;
+
   const fetchProvider: WebFetchProvider =
     cfg.fetchProvider === 'deepseek' ? deepseek.fetchProvider : httpFetch;
 
@@ -77,7 +119,10 @@ export function combineSignals(
   timeoutMs: number
 ): { readonly signal: AbortSignal; readonly dispose: () => void } {
   const timeoutController = new AbortController();
-  const timer = setTimeout(() => timeoutController.abort(new Error(`Timed out after ${timeoutMs}ms`)), timeoutMs);
+  const timer = setTimeout(
+    () => timeoutController.abort(new Error(`Timed out after ${timeoutMs}ms`)),
+    timeoutMs
+  );
   const signal = parentSignal
     ? AbortSignal.any([parentSignal, timeoutController.signal])
     : timeoutController.signal;

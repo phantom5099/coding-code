@@ -12,7 +12,13 @@ interface ToolSummaryProps {
 
 function getFilePathFromArgs(args: object): string | null {
   const a = args as Record<string, unknown>;
-  return typeof a.path === 'string' ? a.path : typeof a.file_path === 'string' ? a.file_path : null;
+  if (typeof a.path === 'string') return a.path;
+  if (typeof a.file_path === 'string') return a.file_path;
+  if (typeof a.patch === 'string') {
+    const m = a.patch.match(/^\*\*\* (?:Add|Update|Delete) File:\s*(.+)$/m);
+    if (m?.[1]) return m[1].trim();
+  }
+  return null;
 }
 
 function getCommand(args: object): string | null {
@@ -35,12 +41,12 @@ function formatToolArgs(args: object): string {
 }
 
 export function toolIcon(name: string) {
-  if (name === 'read_file') return FileText;
-  if (name === 'write_file' || name === 'edit_file') return FilePenLine;
+  if (name === 'read_file' || name === 'view_image') return FileText;
+  if (name === 'apply_patch') return FilePenLine;
   if (name === 'list_dir') return Folder;
-  if (name === 'search_files' || name === 'grep_search') return Search;
+  if (name === 'search_files' || name === 'search_code' || name === 'grep_search') return Search;
   if (name === 'shell' || name === 'bash' || name === 'execute_command') return Terminal;
-  if (name.includes('url') || name.includes('web') || name.includes('fetch')) return Globe;
+  if (name.includes('url') || name.includes('web') || name.includes('fetch') || name.startsWith('browser_')) return Globe;
   return Wrench;
 }
 
@@ -48,11 +54,12 @@ export function buildToolSummaryTitle(
   toolCall: Item & { type: 'tool_call' },
   toolResult?: Item & { type: 'tool_result' }
 ): { title: string; isError: boolean; isRejected: boolean } {
-  const isFileWrite = toolCall.name === 'write_file' || toolCall.name === 'edit_file';
-  const isReadFile = toolCall.name === 'read_file';
+  const isFileWrite = toolCall.name === 'apply_patch';
+  const isReadFile = toolCall.name === 'read_file' || toolCall.name === 'view_image';
   const isShell =
     toolCall.name === 'shell' || toolCall.name === 'bash' || toolCall.name === 'execute_command';
-  const isSearch = toolCall.name === 'search_files' || toolCall.name === 'grep_search';
+  const isSearch =
+    toolCall.name === 'search_files' || toolCall.name === 'search_code' || toolCall.name === 'grep_search';
   const isListDir = toolCall.name === 'list_dir';
   const isRejected = toolCall.status === 'rejected';
 
@@ -62,12 +69,11 @@ export function buildToolSummaryTitle(
 
   if (isFileWrite) {
     const path = toolResult?.filePath || getFilePathFromArgs(toolCall.arguments) || '';
-    if (toolCall.name === 'write_file') {
-      return { title: path ? `写入文件 ${path}` : '写入文件', isError: false, isRejected: false };
-    }
-    if (toolCall.name === 'edit_file') {
-      return { title: path ? `编辑文件 ${path}` : '编辑文件', isError: false, isRejected: false };
-    }
+    return {
+      title: path ? `应用补丁 ${path}` : '应用补丁',
+      isError: toolResult ? toolResult.exitCode !== undefined && toolResult.exitCode !== 0 : false,
+      isRejected: false,
+    };
   }
 
   if (isReadFile) {
@@ -115,7 +121,7 @@ export function buildToolSummaryTitle(
 
 const ToolSummary = memo(function ToolSummary({ toolCall, toolResult }: ToolSummaryProps) {
   const [open, setOpen] = useState(false);
-  const isFileTool = toolCall.name === 'write_file' || toolCall.name === 'edit_file';
+  const isFileTool = toolCall.name === 'apply_patch';
 
   const computedResult = useMemo(() => {
     if (!toolResult || !isFileTool) return toolResult;

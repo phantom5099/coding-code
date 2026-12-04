@@ -7,7 +7,6 @@
   },
   "dependencies": {
     "@codingcode/util": "workspace:*",
-    "@codingcode/todo": "workspace:*",
     "@codingcode/sandbox": "workspace:*",
     "@codingcode/infra": "workspace:*",
     "@codingcode/checkpoint": "workspace:*",

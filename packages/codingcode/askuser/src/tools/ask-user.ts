@@ -92,9 +92,19 @@ export const askUserTool = defineTool<AskWaitService | EventSinkService, typeof 
         },
       });
 
-      const answer = yield* waitSvc
-        .waitForAsk({ callId, sessionId })
-        .pipe(Effect.ensuring(waitSvc.forget(callId)));
+      const answer = yield* waitSvc.waitForAsk({ callId, sessionId }).pipe(
+        Effect.ensuring(
+          Effect.all([
+            waitSvc.forget(callId),
+            sink
+              .emit(sessionId, {
+                family: 'event',
+                event: { type: 'ask_user_answered', id: callId },
+              })
+              .pipe(Effect.ignore),
+          ])
+        )
+      );
 
       const choices = questiontype === 'text' ? [] : (options ?? []);
       return formatOutput({ questiontype, options: choices }, answer) ?? NO_ANSWER_OUTPUT;

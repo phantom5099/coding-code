@@ -9,6 +9,7 @@
   "references": [
     { "path": "../util" },
     { "path": "../sandbox" },
-    { "path": "../tool" }
+    { "path": "../tool" },
+    { "path": "../jobs" }
   ]
 }

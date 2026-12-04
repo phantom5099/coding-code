@@ -9,6 +9,7 @@
     "@codingcode/util": "workspace:*",
     "@codingcode/sandbox": "workspace:*",
     "@codingcode/tool": "workspace:*",
+    "@codingcode/jobs": "workspace:*",
     "effect": "^3.21.2",
     "zod": "^4.4.3"
   }

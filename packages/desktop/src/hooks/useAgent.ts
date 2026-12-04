@@ -10,6 +10,7 @@ import {
   listModels,
   listSessions,
   getSessionHistory,
+  getSessionTodos,
   createSession as createServerSession,
   deleteSession,
   sendApprovalResponse,
@@ -191,7 +192,14 @@ export function useAgentCore() {
       .catch((e) => {
         console.error('Failed to load history:', e);
       });
-  }, [currentThreadId, setThreadTurns]);
+    getSessionTodos(currentThreadId, thread.cwd)
+      .then((todos) => {
+        if (todos && todos.length > 0) {
+          applyTodoUpdate(currentThreadId, todos);
+        }
+      })
+      .catch(() => undefined);
+  }, [currentThreadId, setThreadTurns, applyTodoUpdate]);
 
   /**
    * 建乐观 Turn + 消费帧流。sendMessage 与 sendQueuedInput 共用；

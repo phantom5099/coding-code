@@ -26,6 +26,10 @@ export function createHttpSessionClient(
       return apiGet(`/api/sessions/${sessionId}/history?cwd=${encodeURIComponent(cwd)}`);
     },
 
+    async getSessionTodos({ sessionId, cwd }) {
+      return apiGet(`/api/sessions/${sessionId}/todos?cwd=${encodeURIComponent(cwd)}`);
+    },
+
     async deleteSession({ sessionId, cwd }) {
       await apiDelete(`/api/sessions/${sessionId}?cwd=${encodeURIComponent(cwd)}`);
     },

@@ -26,11 +26,7 @@ type ApprovalLayerName =
 
 const HARD_DANGERS: ReadonlySet<DangerousOperation> = new Set([
   'workspace_escape',
-  'destructive_delete',
-  'permission_change',
-  'credential_access',
   'remote_code_fetch',
-  'repository_history_write',
   'system_configuration',
 ]);
 
@@ -165,6 +161,9 @@ export const ApprovalLayer = Layer.effect(
             arguments: {
               currentMode: request.currentMode,
               targetMode: request.targetMode,
+              ...(request.additionalReadableRoots
+                ? { additionalReadableRoots: request.additionalReadableRoots }
+                : {}),
               additionalWritableRoots: request.additionalWritableRoots ?? [],
               justification: request.justification,
             },

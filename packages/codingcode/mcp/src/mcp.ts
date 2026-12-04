@@ -12,6 +12,7 @@ import type {
   DeleteMcpServerCommand,
   McpConfigOutcome,
   McpRawTool,
+  McpResourceDescriptor,
   McpServerConfig,
   McpServerEntry,
   McpToolSpec,
@@ -19,7 +20,7 @@ import type {
   UpdateMcpServerCommand,
 } from './types.js';
 import { createLogger } from '@codingcode/infra';
-import { AgentError, GLOBAL_CONFIG_SCOPE, type ConfigScope } from '@codingcode/util';
+import { AgentError, GLOBAL_CONFIG_SCOPE, type ConfigScope, type ToolReturnValue } from '@codingcode/util';
 
 const logger = createLogger();
 
@@ -149,6 +150,51 @@ export const McpLayer = Layer.effect(
             }
           }
           return specs;
+        }),
+
+      listResources: (
+        projectPath: string,
+        server?: string
+      ): Effect.Effect<McpResourceDescriptor[]> =>
+        Effect.tryPromise(async () => {
+          const projectClients = clientsByProject.get(projectPath);
+          if (!projectClients) return [];
+          const disabled = disabledServerNames(projectPath);
+          const out: McpResourceDescriptor[] = [];
+          for (const [serverName, entry] of projectClients) {
+            if (disabled.has(serverName)) continue;
+            if (server && serverName !== server) continue;
+            const list = await entry.client.listResources();
+            for (const item of list) {
+              out.push({ server: serverName, ...item });
+            }
+          }
+          return out;
+        }).pipe(Effect.catchAll(() => Effect.succeed([]))),
+
+      readResource: (
+        projectPath: string,
+        server: string,
+        uri: string
+      ): Effect.Effect<ToolReturnValue, AgentError> =>
+        Effect.gen(function* () {
+          const projectClients = clientsByProject.get(projectPath);
+          const entry = projectClients?.get(server);
+          if (!entry || disabledServerNames(projectPath).has(server)) {
+            return yield* Effect.fail(
+              new AgentError('TOOL_EXECUTION_FAILED', `MCP server '${server}' is not connected`)
+            );
+          }
+          return yield* entry.client.readResource(uri).pipe(
+            Effect.mapError(
+              (err) =>
+                new AgentError(
+                  'TOOL_EXECUTION_FAILED',
+                  `MCP resource '${uri}' read failed: ${err.message}`,
+                  { cause: err }
+                )
+            )
+          );
         }),
 
       listServers: (scope: ConfigScope): Effect.Effect<McpServerEntry[]> =>

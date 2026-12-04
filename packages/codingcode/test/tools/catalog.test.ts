@@ -14,7 +14,7 @@ describe('createToolCatalog', () => {
 
   it('lookup resolves registered tools by name only', () => {
     const { lookup } = createToolCatalog(ALL_BUILTIN_TOOLS);
-    expect(lookup('write_file')?.name).toBe('write_file');
+    expect(lookup('apply_patch')?.name).toBe('apply_patch');
     expect(lookup('unknown_tool')).toBeUndefined();
   });
 

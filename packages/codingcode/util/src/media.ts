@@ -29,7 +29,22 @@ export interface TextPart {
   text: string;
 }
 
+export interface IncomingMedia {
+  type: 'media';
+  bytes: Uint8Array;
+  filename?: string;
+  declaredMimeType?: string;
+}
+
+export type IncomingPart = TextPart | IncomingMedia;
+
+export type ToolReturnValue = string | readonly IncomingPart[];
+
 export const textPart = (text: string): TextPart => ({ type: 'text', text });
+
+export function normalizeToolReturn(value: ToolReturnValue): IncomingPart[] {
+  return typeof value === 'string' ? [textPart(value)] : [...value];
+}
 
 const MEDIA_MARKER: Record<MediaKind, string> = {
   image: '[image]',

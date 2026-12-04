@@ -1,0 +1,17 @@
+{
+  "name": "@codingcode/browser",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@codingcode/util": "workspace:*",
+    "@codingcode/sandbox": "workspace:*",
+    "@codingcode/model": "workspace:*",
+    "@codingcode/tool": "workspace:*",
+    "effect": "^3.21.2",
+    "playwright-core": "^1.60.0",
+    "zod": "^4.4.3"
+  }
+}

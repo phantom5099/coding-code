@@ -8,34 +8,43 @@ Coding Code 是 AI 编程助手。
 
 | 包 | 目录 | 职责 |
 |---|---|---|
-| `@codingcode/core` | `packages/codingcode` | 核心引擎：agent loop 与全部编排能力 |
+| `@codingcode/*` | `packages/codingcode/*` | 核心引擎多子包：agent loop、工具集、沙箱、会话与编排能力 |
+| `@codingcode/sdk` | `packages/sdk` | 前后端共享帧解码与强类型 HTTP/SSE 客户端 |
 | `@codingcode/desktop` | `packages/desktop` | 桌面端（Electron + React） |
 
-`packages/sdk`、`packages/web` 目前只有空 `src/`，尚无实现。
+`packages/codingcode/` 内部子包划分：
 
-`@codingcode/core` 内部特性目录：
-
-- `agent`：本项目核心，手写 ReAct loop 与编排；不持有 Session、不感知传输协议
-- `tools`：工具系统，`domains/` 下分 fs / bash / web / self / subagent 五个域
-- `llm`：模型调用与 provider 适配
-- `infra`：应用配置（`config.yaml`）、模型清单（`models.json`）、YAML 存取、日志
-- `mcp`：Model Context Protocol 集成
-- `context`：上下文预算与压缩
-- `memory`：跨会话长期记忆
-- `checkpoint`：Shadow Git 变更跟踪与回滚
-- `hooks`：可插拔钩子点
-- `subagent`：子智能体委派
-- `skills`：Markdown 技能包装载
-- `approval`：审批决策链
-- `session`：会话持久化
-- `scheduler`：定时调度
-- `todo`：任务清单
-- `rules`：全局 / 项目级规则装载
-- `server`：HTTP / SSE 入口
-- `client`：HTTP 客户端（`AgentClient` 的实现）
-- `core`：通用件（`error` / `result` / `path`：路径归一化与工作区数据目录），不指向任何功能模块
+- `agent`：本项目核心，手写 ReAct loop 与编排；不持有 Session、不感知传输协议与具体工具实现
+- `tool`：工具注册表、Strict JSON Schema 归一化、`tool_search` 延迟激活、MCP 资源工具与波次并发执行器
+- `fs`：文件与检索工具（`read_file`、`list_dir`、`view_image`、V4A `apply_patch`、`search_code`、`search_files` 及 `FileObservationService`）
+- `bash`：Shell 命令执行（`execute_command`，对接进程沙箱、后台任务晋升与拒绝签名识别）
+- `jobs`：异步后台任务注册表（双阈值 UTF-8 环形缓冲、游标读取、Steer 早退、终态入箱及 `job_output`/`job_list`/`job_kill`）
+- `web`：多源网页搜索（`web_search`）与 Readability+Turndown 正文提纯抓取（`fetch_url`，含 SSRF 防护）
+- `browser`：基于 `playwright-core` 的按需无头浏览器工具（`browser_navigate`/`browser_snapshot`/`browser_act`/`browser_screenshot`）
+- `ptc`：受限只读进程沙箱内的脚本编排工具（`execute_script`）
+- `sandbox`：沙箱策略裁决、路径边界校验与 `@codingcode/process-sandbox` 适配
+- `model`：模型目录、能力位与多模态/推理 provider 适配
+- `infra`：应用配置（`config.yaml`）、YAML 存取、日志
+- `mcp`：Model Context Protocol 客户端（多模态工具输出与 Resources 读取）
+- `context`：上下文预算、微压缩与摘要压缩
+- `memory`：跨会话长期记忆提取与 `memory_read`/`memory_write` 工具
+- `checkpoint`：Shadow Git 变更跟踪、回滚与 `workspace_diff` 工具
+- `hook`：可插拔钩子点
+- `subagent`：子智能体委派（角色裁剪、Worktree 隔离、批量派发与多项等待）
+- `skill`：全局/项目/内置 Markdown 技能装载与 `use_skill` 工具
+- `approval`：五层审批决策链与沙箱提权确认
+- `askuser`：用户提问挂起等待与 `ask_user` 工具（自抛 `ask_user_answered` 帧）
+- `todo`：会话目录持久化任务清单与 `todo_read`/`todo_write` 工具（自抛 `todo_event` 帧）
+- `session`：JSONL 事件流持久化、媒体资产物化与 UI 投影
+- `turn`：回合状态机、Steer 槽与子会话等待收敛
+- `mailbox`：子智能体消息与后台任务结算通知队列
+- `sink`：实时事件帧广播通道
+- `scheduler`：`automations.yaml` 监听热重载与 Cron 定时调度
+- `rules`：全局 / 项目级 `AGENTS.md` 规则装载
+- `http`：HTTP / SSE 路由入口
+- `util`：通用件（`error` / `result` / `path` / `media` / `enums`），不指向任何业务子包
+- `app`：CLI 与组合根（`layer.ts` 全量装配）
 - 类型归属：类型跟拥有者走——仅本模块用的进本模块 `types.ts`；跨模块一律 `import type` 指向对方的 `types.ts`
-- `layer.ts`：组合根，全量装配
 
 ## 开发规则
 

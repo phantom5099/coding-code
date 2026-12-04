@@ -38,6 +38,10 @@ export interface ToolResultEvent {
   toolCallId: string;
   toolName: string;
   output: string;
+  parts?: StoredPart[];
+  status?: 'ok' | 'error' | 'denied';
+  compactable?: boolean;
+  includeInMemory?: boolean;
 }
 
 export interface SummaryEvent extends TurnRange {
@@ -59,6 +63,7 @@ export interface CompactEvent extends TurnRange {
 
 export const SUBAGENT_RESULT_PREFIX = 'Message Type: FINAL_ANSWER';
 export const SUBAGENT_MESSAGE_PREFIX = 'Message Type: INTER_AGENT_MESSAGE';
+export const JOB_SETTLEMENT_PREFIX = 'Message Type: JOB_SETTLEMENT';
 
 export interface SubagentEnvelope {
   uuid: string;
@@ -75,12 +80,23 @@ export interface SubagentMessageEvent extends SubagentEnvelope {
   type: 'subagent_message';
 }
 
+export interface JobSettlementEvent {
+  type: 'job_settlement';
+  uuid: string;
+  jobId: string;
+  command: string;
+  status: 'completed' | 'failed' | 'killed';
+  exitCode: number | null;
+  content: string;
+}
+
 export type TurnScopedEvent = UserEvent | AssistantEvent | ToolResultEvent;
 export type UuidScopedEvent =
   | SummaryEvent
   | CompactEvent
   | SubagentResultEvent
-  | SubagentMessageEvent;
+  | SubagentMessageEvent
+  | JobSettlementEvent;
 
 export type SessionEvent =
   | SessionMetaEvent
@@ -97,6 +113,7 @@ export function isUuidScopedEvent(event: SessionEvent): event is UuidScopedEvent
     event.type === 'summary' ||
     event.type === 'compact' ||
     event.type === 'subagent_result' ||
-    event.type === 'subagent_message'
+    event.type === 'subagent_message' ||
+    event.type === 'job_settlement'
   );
 }

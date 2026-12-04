@@ -1,10 +1,9 @@
-import type { TodoItem } from '@codingcode/todo';
 import type { TokenUsage } from '@codingcode/model';
 import type { StoredPart } from '@codingcode/session';
 import type { ToolOutcome } from '@codingcode/tool';
-import type { ApprovalAction, ErrorCode } from '@codingcode/util';
+import type { ApprovalAction, ErrorCode, TodoItem } from '@codingcode/util';
 
-export type { ToolOutcome };
+export type { ToolOutcome, TodoItem };
 
 export type FrameErrorCode = ErrorCode | (string & {});
 
@@ -48,8 +47,14 @@ export type RuntimeEvent =
       readonly id: string;
       readonly name: string;
       readonly outcome: ToolOutcome;
-      /** 仅当本次结果使会话 todo 变更时携带 */
-      readonly todos?: readonly TodoItem[];
+    }
+  | {
+      readonly type: 'todo_event';
+      readonly todos: readonly TodoItem[];
+    }
+  | {
+      readonly type: 'ask_user_answered';
+      readonly id: string;
     }
   | {
       readonly type: 'approval_request';

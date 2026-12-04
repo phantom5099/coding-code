@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
-import type { AgentError, PermissionMode } from '@codingcode/util';
+import type {
+  AgentError,
+  IncomingPart,
+  PermissionMode,
+  ToolReturnValue,
+} from '@codingcode/util';
 import type { ToolCall, ToolDescription } from '@codingcode/model';
+import type { McpToolSpec } from '@codingcode/mcp';
 import type { SessionLocator, SessionRef } from '@codingcode/session';
 import type {
   SandboxConfig,
@@ -10,7 +16,7 @@ import type {
   ToolApprovalMetadata,
 } from '@codingcode/sandbox';
 
-export type { ToolApprovalMetadata };
+export type { ToolApprovalMetadata, ToolReturnValue };
 
 export type ToolOutcome =
   | { readonly status: 'ok'; readonly output: string }
@@ -21,24 +27,36 @@ export interface ToolDefinition<R = never, TArgs = unknown> {
   name: string;
   /** 是否可与同批其它工具并发；省略即 false（fail-closed） */
   concurrencySafe?: boolean;
+  /** 历史轮次工具输出是否允许微压缩 */
+  compactable?: boolean;
+  /** 工具输出是否纳入长期记忆提取转录 */
+  includeInMemory?: boolean;
+  /** 是否延迟装载完整 Schema，经 tool_search 按需激活 */
+  deferLoading?: boolean;
   /** 工具固有的审批动作描述，不由工具名推断 */
   approval?: ToolApprovalMetadata;
   /** 解析参数后的动态危险操作描述 */
   describeOperation?: (args: TArgs) => ToolApprovalMetadata;
   description: string;
   parameters: z.ZodTypeAny;
-  execute: (args: TArgs, ctx?: ToolExecCtx) => Effect.Effect<string, AgentError, R>;
+  execute: (args: TArgs, ctx?: ToolExecCtx) => Effect.Effect<ToolReturnValue, AgentError, R>;
 }
 
 /** 泛型工具构造辅助：按 zod schema 自动推导 execute / describeOperation 的 args 类型 */
 export function defineTool<R = never, TSchema extends z.ZodTypeAny = z.ZodTypeAny>(def: {
   name: string;
   concurrencySafe?: boolean;
+  compactable?: boolean;
+  includeInMemory?: boolean;
+  deferLoading?: boolean;
   approval?: ToolApprovalMetadata;
   describeOperation?: (args: z.infer<TSchema>) => ToolApprovalMetadata;
   description: string;
   parameters: TSchema;
-  execute: (args: z.infer<TSchema>, ctx?: ToolExecCtx) => Effect.Effect<string, AgentError, R>;
+  execute: (
+    args: z.infer<TSchema>,
+    ctx?: ToolExecCtx
+  ) => Effect.Effect<ToolReturnValue, AgentError, R>;
 }): ToolDefinition<R, z.infer<TSchema>> {
   return def;
 }
@@ -47,9 +65,7 @@ export function defineTool<R = never, TSchema extends z.ZodTypeAny = z.ZodTypeAn
 export interface ToolExecCtx {
   readonly session?: SessionLocator;
   readonly signal?: AbortSignal;
-  /** 本回合所属智能体的昵称；顶层主智能体缺省 */
   readonly agentName?: string;
-  /** 本次调用的 tool_call id；ask_user 用作等待键 */
   readonly callId?: string;
   readonly sandboxPolicy?: SandboxPolicy;
   readonly permissionMode?: PermissionMode;
@@ -57,7 +73,7 @@ export interface ToolExecCtx {
   readonly model: string;
 }
 
-/** 批次级工具执行上下文值对象：统一封装会话回合引用、沙箱/权限策略与取消信号 */
+/** 批次级工具执行上下文值对象 */
 export interface ToolBatchContext {
   readonly session: SessionRef;
   readonly agentName?: string;
@@ -67,22 +83,46 @@ export interface ToolBatchContext {
   readonly model: string;
 }
 
-export type ToolResult = { readonly id: string; readonly name: string } & ToolOutcome;
+export interface ToolResultMetadata {
+  readonly parts?: readonly IncomingPart[];
+  readonly compactable?: boolean;
+  readonly includeInMemory?: boolean;
+}
+
+export type ToolResult = { readonly id: string; readonly name: string } & ToolOutcome &
+  ToolResultMetadata;
 
 export interface ToolRunner {
   readonly name: string;
   readonly concurrencySafe: boolean;
+  readonly compactable: boolean;
+  readonly includeInMemory: boolean;
+  readonly deferLoading: boolean;
   readonly approval: ToolApprovalMetadata;
   readonly describeOperation: (args: unknown) => ToolApprovalMetadata;
   parse(args: unknown): Record<string, unknown>;
-  execute(args: unknown, ctx?: ToolExecCtx): Effect.Effect<string, AgentError>;
+  execute(args: unknown, ctx?: ToolExecCtx): Effect.Effect<ToolReturnValue, AgentError>;
 }
 
 export type ToolLookup = (name: string) => ToolRunner | undefined;
 
+export interface CreateToolCatalogOptions {
+  readonly allowedTools?: ReadonlySet<string>;
+  readonly deferUnactivated?: boolean;
+  readonly activatedDeferred?: Set<string>;
+}
+
+export interface PrepareToolsOptions {
+  readonly mcpTools?: McpToolSpec[];
+  readonly allowedTools?: ReadonlySet<string>;
+  readonly deferUnactivated?: boolean;
+  readonly sessionId?: string;
+}
+
 export interface ToolCatalog {
-  tools: ToolDescription[];
-  lookup: ToolLookup;
+  readonly tools: ToolDescription[];
+  readonly lookup: ToolLookup;
+  searchDeferred?(query: string): ToolDescription[];
 }
 
 export interface ParsedToolCall {
@@ -115,7 +155,6 @@ export interface PrepareToolBatchRequest {
 }
 
 export interface ExecuteToolBatchRequest {
-  readonly toolCalls: readonly (PreparedToolCall | ToolCall)[];
+  readonly toolCalls: readonly PreparedToolCall[];
   readonly context: ToolBatchContext;
-  readonly toolLookup?: ToolLookup;
 }

@@ -325,6 +325,12 @@ export const SessionLayer = Layer.effect(
             toolCallId: result.toolCallId,
             toolName: result.toolName,
             output: result.output,
+            ...(result.parts ? { parts: result.parts } : {}),
+            ...(result.status ? { status: result.status } : {}),
+            ...(result.compactable !== undefined ? { compactable: result.compactable } : {}),
+            ...(result.includeInMemory !== undefined
+              ? { includeInMemory: result.includeInMemory }
+              : {}),
           };
           appendLine(computePaths(state).transcriptPath, event);
           return event;

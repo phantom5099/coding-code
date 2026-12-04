@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'fs'
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
-import { readFileTool, writeFileTool, editFileTool, searchTool, globTool } from '@codingcode/fs';
+import { readFileTool, applyPatchTool, searchTool, globTool } from '@codingcode/fs';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
 
 describe('tools/domains/fs projectPath isolation', () => {
@@ -51,22 +51,28 @@ describe('tools/domains/fs projectPath isolation', () => {
     expect(result).toContain('hello');
   });
 
-  it('write_file writes to ctx.projectPath', async () => {
+  it('apply_patch Add File writes to ctx.projectPath', async () => {
     await Effect.runPromise(
-      writeFileTool.execute({ path: 'b.txt', content: 'written' }, ctx(projectDir)) as any
+      applyPatchTool.execute(
+        { patch: '*** Begin Patch\n*** Add File: b.txt\n+written\n*** End Patch' },
+        ctx(projectDir)
+      ) as any
     );
     expect(globalDir).not.toBe(projectDir);
     const written = readFileSync(join(projectDir, 'b.txt'), 'utf8');
-    expect(written).toBe('written');
+    expect(written).toBe('written\n');
     expect(() => readFileSync(join(globalDir, 'b.txt'), 'utf8')).toThrow();
   });
 
-  it('edit_file edits in ctx.projectPath', async () => {
+  it('apply_patch Update File edits in ctx.projectPath', async () => {
     writeFileSync(join(projectDir, 'c.txt'), 'old', 'utf8');
     const result = await Effect.runPromise(
-      editFileTool.execute({ path: 'c.txt', old_string: 'old', new_string: 'new' }, ctx(projectDir))
+      applyPatchTool.execute(
+        { patch: '*** Begin Patch\n*** Update File: c.txt\n@@\n-old\n+new\n*** End Patch' },
+        ctx(projectDir)
+      )
     );
-    expect(result).toContain('1 replacement');
+    expect(result).toContain('M c.txt');
     expect(readFileSync(join(projectDir, 'c.txt'), 'utf8')).toBe('new');
   });
 

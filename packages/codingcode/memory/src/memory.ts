@@ -24,7 +24,6 @@ import {
 
 const MAX_BYTES = 16384;
 const NOT_WRITTEN: MemoryFlushResult = { written: false, bytes: 0 };
-const TRANSCRIPT_INCLUDED_TOOLS: ReadonlySet<string> = new Set(['fetch_url', 'read_file', 'Read']);
 
 const logger = createLogger();
 
@@ -61,7 +60,7 @@ export const MemoryLayer = Layer.effect(
             lines.push(`[assistant] ${event.content}`);
             break;
           case 'tool_result':
-            if (TRANSCRIPT_INCLUDED_TOOLS.has(event.toolName)) {
+            if (event.includeInMemory === true) {
               lines.push(`[tool:${event.toolName}] ${event.output}`);
             }
             break;

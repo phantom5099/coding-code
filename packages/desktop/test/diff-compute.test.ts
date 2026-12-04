@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeDiff, wrapUnifiedDiff } from '../src/lib/diff-compute';
+import { buildToolDiff, computeDiff, wrapUnifiedDiff } from '../src/lib/diff-compute';
 
 describe('computeDiff', () => {
   it('computes diff for edit_file', () => {
@@ -48,5 +48,33 @@ describe('wrapUnifiedDiff', () => {
     expect(wrapped.diff).toBe('');
     expect(wrapped.insertions).toBe(0);
     expect(wrapped.deletions).toBe(0);
+  });
+});
+
+describe('buildToolDiff (apply_patch)', () => {
+  it('computes unified diff, filePath, insertions, and deletions from V4A patch', () => {
+    const patch = [
+      '*** Begin Patch',
+      '*** Update File: src/main.ts',
+      '@@',
+      ' const x = 1;',
+      '-const y = 2;',
+      '+const y = 3;',
+      '+const z = 4;',
+      '*** Add File: src/extra.ts',
+      '+export const ok = true;',
+      '*** End Patch',
+    ].join('\n');
+
+    const enriched = buildToolDiff(
+      { type: 'tool_result', name: 'apply_patch', output: 'Success' },
+      { type: 'tool_call', arguments: { patch } }
+    );
+
+    expect(enriched.filePath).toBe('src/main.ts (+1)');
+    expect(enriched.insertions).toBe(3);
+    expect(enriched.deletions).toBe(1);
+    expect(String(enriched.diff)).toContain('diff --git a/src/main.ts b/src/main.ts');
+    expect(String(enriched.diff)).toContain('diff --git a/src/extra.ts b/src/extra.ts');
   });
 });

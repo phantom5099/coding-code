@@ -8,7 +8,6 @@
   "dependencies": {
     "@codingcode/util": "workspace:*",
     "@codingcode/tool": "workspace:*",
-    "@codingcode/todo": "workspace:*",
     "@codingcode/model": "workspace:*",
     "@codingcode/session": "workspace:*",
     "effect": "^3.21.2"

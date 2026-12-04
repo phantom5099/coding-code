@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileTool, writeFileTool, searchTool } from '@codingcode/fs';
+import { readFileTool, applyPatchTool, searchTool } from '@codingcode/fs';
 import { bashTool } from '@codingcode/bash';
 import { webFetchTool } from '@codingcode/web';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import type { ToolDefinition } from '@codingcode/tool';
 
 const allTools: ToolDefinition<any, any>[] = [
   readFileTool,
-  writeFileTool,
+  applyPatchTool,
   bashTool,
   searchTool,
   webFetchTool,

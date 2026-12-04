@@ -1,11 +1,13 @@
 import { realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { AgentError } from '@codingcode/util';
+import { AgentError, normalizePath } from '@codingcode/util';
 import type { FileTarget, SandboxPolicy } from './types.js';
 
 export function isPathWithin(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+  const normRoot = normalizePath(resolve(root));
+  const normTarget = normalizePath(resolve(target));
+  const rel = relative(normRoot, normTarget);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../') && !isAbsolute(rel));
 }
 
 async function canonicalTarget(path: string): Promise<string> {
@@ -40,12 +42,24 @@ export async function resolveFileTarget(
   if (policy.mode === 'unrestricted' || policy.mode === 'danger-full-access') return requested;
 
   const resolved = await canonicalTarget(requested);
-  const roots = [policy.workspaceRoot, ...policy.additionalWritableRoots];
-  if (!roots.some((root) => isPathWithin(root, resolved))) {
-    throw new AgentError('SANDBOX_PATH_DENIED', `Path is outside the sandbox roots: ${input}`);
+  if (operation === 'write') {
+    if (policy.mode === 'read-only') {
+      throw new AgentError('SANDBOX_PATH_DENIED', 'The current sandbox is read-only');
+    }
+    const writableRoots = [policy.workspaceRoot, ...policy.additionalWritableRoots];
+    if (!writableRoots.some((root) => isPathWithin(root, resolved))) {
+      throw new AgentError('SANDBOX_PATH_DENIED', `Path is outside the sandbox roots: ${input}`);
+    }
+    return resolved;
   }
-  if (operation === 'write' && policy.mode === 'read-only') {
-    throw new AgentError('SANDBOX_PATH_DENIED', 'The current sandbox is read-only');
+
+  const readableRoots = [
+    policy.workspaceRoot,
+    ...policy.additionalWritableRoots,
+    ...(policy.additionalReadableRoots ?? []),
+  ];
+  if (!readableRoots.some((root) => isPathWithin(root, resolved))) {
+    throw new AgentError('SANDBOX_PATH_DENIED', `Path is outside the sandbox roots: ${input}`);
   }
   return resolved;
 }

@@ -3,9 +3,9 @@ import type { Effect } from 'effect';
 import type { TodoItem } from './types.js';
 
 export interface TodoShape {
-  read(sessionId: string): TodoItem[];
-  write(sessionId: string, plan: TodoItem[]): void;
-  dispose(sessionId: string): Effect.Effect<void>;
+  read(sessionId: string, cwd?: string): TodoItem[];
+  write(sessionId: string, plan: TodoItem[], cwd?: string): void;
+  dispose(sessionId: string, cwd?: string): Effect.Effect<void>;
 }
 
 export class TodoService extends Context.Tag('Todo')<TodoService, TodoShape>() {}

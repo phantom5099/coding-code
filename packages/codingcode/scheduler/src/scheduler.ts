@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync, watch, type FSWatcher } from 'fs';
 import { Layer, Effect, ManagedRuntime } from 'effect';
 import { CronJob } from 'cron';
 import { randomUUID } from 'crypto';
@@ -11,11 +12,12 @@ import { readAutomations, writeAutomations } from './store.js';
 import { AgentService } from '@codingcode/agent';
 import { activeModelId, textPart } from '@codingcode/model';
 import { SchedulerService } from './port.js';
-import { BYPASS_PERMISSION_MODE } from '@codingcode/util';
+import { BYPASS_PERMISSION_MODE, getGlobalDir } from '@codingcode/util';
 
 const logger = createLogger();
 
 const TIMEOUT_MS = 5 * 60 * 1000;
+const WATCH_DEBOUNCE_MS = 150;
 
 function createAutomation(input: CreateAutomationInput): Automation {
   const now = Date.now();
@@ -36,7 +38,6 @@ function createAutomation(input: CreateAutomationInput): Automation {
   };
 }
 
-/** 仅合入白名单可变字段，防止 HTTP patch 覆盖 id / projectCwd / createdAt */
 function applyAutomationPatch(auto: Automation, patch: UpdateAutomationInput): Automation {
   return {
     ...auto,
@@ -51,37 +52,130 @@ function applyAutomationPatch(auto: Automation, patch: UpdateAutomationInput): A
   };
 }
 
+interface ActiveCronEntry {
+  readonly job: CronJob;
+  readonly cron: string;
+  readonly timezone: string;
+}
+
+function isValidAutomationEntry(raw: unknown): raw is Automation {
+  if (!raw || typeof raw !== 'object') return false;
+  const a = raw as Record<string, unknown>;
+  return (
+    typeof a.id === 'string' &&
+    a.id.length > 0 &&
+    typeof a.name === 'string' &&
+    typeof a.description === 'string' &&
+    typeof a.cron === 'string' &&
+    a.cron.length > 0 &&
+    typeof a.projectCwd === 'string' &&
+    a.projectCwd.length > 0 &&
+    (a.sandbox === 'read-only' || a.sandbox === 'workspace-write')
+  );
+}
+
 export const SchedulerLayer = Layer.effect(
   SchedulerService,
   Effect.sync(() => {
-    const jobs = new Map<string, CronJob>();
+    const jobs = new Map<string, ActiveCronEntry>();
     let _rt: ManagedRuntime.ManagedRuntime<AgentService, unknown> | null = null;
+    let watcher: FSWatcher | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let suppressWatchUntil = 0;
+
+    function writeAutomationsInternal(automations: readonly Automation[]): void {
+      suppressWatchUntil = Date.now() + 300;
+      writeAutomations(automations);
+    }
 
     function scheduleAutomation(auto: Automation): void {
       if (!auto.enabled) return;
-
-      const job = new CronJob(
-        auto.cron,
-        () => {
-          executeAutomation(auto, { removeIfRunOnce: true }).catch((e) =>
-            logger.error(`Automation ${auto.id} failed:`, e)
-          );
-        },
-        null,
-        true,
-        auto.timezone
-      );
-
-      jobs.set(auto.id, job);
+      const tz = auto.timezone || 'Asia/Shanghai';
+      try {
+        const autoId = auto.id;
+        const job = new CronJob(
+          auto.cron,
+          () => {
+            executeAutomationById(autoId, { removeIfRunOnce: true }).catch((e) =>
+              logger.error(`Automation ${autoId} failed:`, e)
+            );
+          },
+          null,
+          true,
+          tz
+        );
+        jobs.set(auto.id, { job, cron: auto.cron, timezone: tz });
+      } catch (err) {
+        logger.warn(`Skipping automation "${auto.id}" due to invalid cron/timezone:`, err);
+      }
     }
 
-    async function executeAutomation(
-      auto: Automation,
+    function reconcileFromDisk(): void {
+      let rawList: Automation[];
+      try {
+        rawList = readAutomations();
+      } catch (err) {
+        logger.warn('Failed to parse automations.yaml during hot-reload:', err);
+        return;
+      }
+
+      const validById = new Map<string, Automation>();
+      for (const item of rawList) {
+        if (!isValidAutomationEntry(item)) {
+          logger.warn('Ignoring malformed automation entry in automations.yaml');
+          continue;
+        }
+        validById.set(item.id, item);
+      }
+
+      for (const [id, existing] of jobs) {
+        const next = validById.get(id);
+        const nextTz = next?.timezone || 'Asia/Shanghai';
+        if (!next || !next.enabled || next.cron !== existing.cron || nextTz !== existing.timezone) {
+          existing.job.stop();
+          jobs.delete(id);
+        }
+      }
+
+      for (const [id, auto] of validById) {
+        if (auto.enabled && !jobs.has(id)) {
+          scheduleAutomation(auto);
+        }
+      }
+    }
+
+    function startWatcher(): void {
+      if (watcher) return;
+      const globalDir = getGlobalDir();
+      try {
+        if (!existsSync(globalDir)) {
+          mkdirSync(globalDir, { recursive: true });
+        }
+        watcher = watch(globalDir, (_eventType, filename) => {
+          if (Date.now() < suppressWatchUntil) return;
+          if (filename && !/^automations\.(yaml|yml)$/i.test(String(filename))) return;
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            reconcileFromDisk();
+          }, WATCH_DEBOUNCE_MS);
+        });
+        watcher.on('error', () => undefined);
+        watcher.unref?.();
+      } catch {
+        watcher = null;
+      }
+    }
+
+    async function executeAutomationById(
+      automationId: string,
       opts: { readonly removeIfRunOnce: boolean }
     ): Promise<string | null> {
       if (!_rt) return null;
-      logger.info(`Running automation: ${auto.name} (${auto.id})`);
+      const current = readAutomations().find((a) => a.id === automationId);
+      if (!current) return null;
 
+      logger.info(`Running automation: ${current.name} (${current.id})`);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
@@ -89,12 +183,12 @@ export const SchedulerLayer = Layer.effect(
         const turnResult = await _rt.runPromise(
           Effect.gen(function* () {
             const agent = yield* AgentService;
-            return yield* agent.runTurn([textPart(auto.description)], {
-              cwd: auto.projectCwd,
+            return yield* agent.runTurn([textPart(current.description)], {
+              cwd: current.projectCwd,
               signal: controller.signal,
               model: activeModelId(),
               permissionMode: BYPASS_PERMISSION_MODE,
-              sandbox: { mode: auto.sandbox },
+              sandbox: { mode: current.sandbox },
             });
           })
         );
@@ -107,27 +201,29 @@ export const SchedulerLayer = Layer.effect(
             body.transition.to === 'end' &&
             body.transition.reason === 'error'
           ) {
-            logger.error(`Automation ${auto.id} agent error:`, body.transition.error);
+            logger.error(`Automation ${current.id} agent error:`, body.transition.error);
           }
         }
 
-        const automations = readAutomations();
-        const idx = automations.findIndex((a) => a.id === auto.id);
+        const latestList = readAutomations();
+        const idx = latestList.findIndex((a) => a.id === automationId);
         if (idx >= 0) {
-          const automation = automations[idx]!;
-          automation.lastRunAt = Date.now();
-          automation.lastSessionId = sessionId;
-
-          if (opts.removeIfRunOnce && auto.runOnce) {
-            automations.splice(idx, 1);
-            jobs.get(auto.id)?.stop();
-            jobs.delete(auto.id);
+          const latest = latestList[idx]!;
+          if (opts.removeIfRunOnce && latest.runOnce) {
+            latestList.splice(idx, 1);
+            jobs.get(automationId)?.job.stop();
+            jobs.delete(automationId);
+          } else {
+            latestList[idx] = {
+              ...latest,
+              lastRunAt: Date.now(),
+              lastSessionId: sessionId,
+            };
           }
-
-          writeAutomations(automations);
+          writeAutomationsInternal(latestList);
         }
 
-        logger.info(`Automation ${auto.id} completed. Session: ${sessionId}`);
+        logger.info(`Automation ${current.id} completed. Session: ${sessionId}`);
         return sessionId;
       } finally {
         clearTimeout(timeout);
@@ -140,10 +236,8 @@ export const SchedulerLayer = Layer.effect(
       },
 
       initialize(): void {
-        const automations = readAutomations();
-        for (const auto of automations) {
-          scheduleAutomation(auto);
-        }
+        reconcileFromDisk();
+        startWatcher();
         logger.info(`Scheduler initialized with ${jobs.size} automations`);
       },
 
@@ -155,7 +249,7 @@ export const SchedulerLayer = Layer.effect(
         const automations = readAutomations();
         const auto = createAutomation(input);
         automations.push(auto);
-        writeAutomations(automations);
+        writeAutomationsInternal(automations);
         scheduleAutomation(auto);
         return auto;
       },
@@ -167,9 +261,9 @@ export const SchedulerLayer = Layer.effect(
 
         const next = applyAutomationPatch(automations[idx]!, patch);
         automations[idx] = next;
-        writeAutomations(automations);
+        writeAutomationsInternal(automations);
 
-        jobs.get(id)?.stop();
+        jobs.get(id)?.job.stop();
         jobs.delete(id);
         scheduleAutomation(next);
 
@@ -182,23 +276,28 @@ export const SchedulerLayer = Layer.effect(
         if (idx < 0) return false;
 
         automations.splice(idx, 1);
-        writeAutomations(automations);
+        writeAutomationsInternal(automations);
 
-        jobs.get(id)?.stop();
+        jobs.get(id)?.job.stop();
         jobs.delete(id);
         return true;
       },
 
       async runOnce(id: string): Promise<string | null> {
-        if (!_rt) return null;
-        const auto = readAutomations().find((a) => a.id === id);
-        if (!auto) return null;
-        return executeAutomation(auto, { removeIfRunOnce: false });
+        return executeAutomationById(id, { removeIfRunOnce: false });
       },
 
       stopAll(): void {
-        for (const [, job] of jobs) {
-          job.stop();
+        if (debounceTimer) {
+          clearTimeout(debounceTimer);
+          debounceTimer = null;
+        }
+        if (watcher) {
+          watcher.close();
+          watcher = null;
+        }
+        for (const [, entry] of jobs) {
+          entry.job.stop();
         }
         jobs.clear();
       },

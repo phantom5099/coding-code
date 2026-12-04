@@ -9,7 +9,6 @@
   "references": [
     { "path": "../util" },
     { "path": "../tool" },
-    { "path": "../todo" },
     { "path": "../model" },
     { "path": "../session" }
   ]

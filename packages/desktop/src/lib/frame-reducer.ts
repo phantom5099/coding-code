@@ -166,14 +166,18 @@ export function reduceFrame(frame: Frame, state: StreamState, fx: StreamEffects)
       fx.applyItem({ id: `steer-${e.id}`, type: 'message', role: 'user', parts: [...e.parts] });
       fx.onInputDelivered?.(e.id);
       return;
+    case 'todo_event':
+      fx.applyTodo([...e.todos]);
+      return;
+    case 'ask_user_answered':
+      fx.markAskAnswered?.(e.id);
+      return;
     case 'tool_result': {
-      if (e.name === 'ask_user') fx.markAskAnswered?.(e.id);
       if (e.outcome.status === 'denied') {
         fx.applyItem({ id: e.id, type: 'tool_call', name: e.name, arguments: (e as any).arguments ?? {}, status: 'rejected' });
       }
       const { output, exitCode } = toResultItem(e.outcome);
       fx.applyItem({ id: fx.newId(), type: 'tool_result', callId: e.id, name: e.name, output, exitCode });
-      if (e.todos) fx.applyTodo(e.todos as TodoItem[]);
       return;
     }
   }

@@ -18,6 +18,18 @@ const spawnParams = z.object({
       'one-line purpose of the subagent; list_agents shows it so the main agent knows what each subagent does'
     ),
   prompt: z.string().min(1).describe('task description for the subagent'),
+  role: z
+    .enum(['explorer', 'worker', 'reviewer'])
+    .optional()
+    .describe(
+      'subagent role: "explorer" / "reviewer" enforce read-only tools and sandbox; "worker" (default) permits file edits and commands'
+    ),
+  isolation: z
+    .enum(['shared', 'worktree'])
+    .optional()
+    .describe(
+      'filesystem isolation: "shared" (default) uses parent workspace; "worktree" creates a detached git worktree for conflict-free parallel edits'
+    ),
   model: z
     .string()
     .optional()
@@ -40,11 +52,9 @@ export const spawnAgentTool = defineTool<
   concurrencySafe: true,
   approval: { action: 'subagent', requiresConfirmation: true },
   description:
-    'Start a subagent and return its session id immediately. The subagent runs in the same working directory ' +
-    'and shares your file system: keep the delegated write set disjoint from your own. Its result is appended ' +
-    'to this conversation when it finishes.',
+    'Start a subagent ("explorer" | "worker" | "reviewer") with optional git worktree isolation and return its session id immediately. Its final result is appended to this conversation when it finishes.',
   parameters: spawnParams,
-  execute: ({ agentName, description, prompt, model, systemPrompt }, ctx) =>
+  execute: ({ agentName, description, prompt, role, isolation, model, systemPrompt }, ctx) =>
     Effect.gen(function* () {
       const hooks = yield* HookService;
       const subagents = yield* SubagentRunRegistryService;
@@ -85,6 +95,8 @@ export const spawnAgentTool = defineTool<
         description,
         model: effectiveModel,
         systemPrompt,
+        ...(role ? { role } : {}),
+        ...(isolation ? { isolation } : {}),
         parent,
         parentPermissionMode: ctx.permissionMode ?? 'askBeforeExec',
         parentPolicy: ctx.sandboxPolicy,
@@ -96,6 +108,8 @@ export const spawnAgentTool = defineTool<
         projectPath: parent.cwd,
       });
 
-      return `spawned ${handle.agentName} (${handle.sessionId})`;
+      return handle.worktreePath
+        ? `spawned ${handle.agentName} (${handle.sessionId}) [worktree: ${handle.worktreePath}]`
+        : `spawned ${handle.agentName} (${handle.sessionId})`;
     }),
 });

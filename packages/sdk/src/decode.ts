@@ -35,6 +35,8 @@ const EVENTS = [
   'tool_result',
   'approval_request',
   'ask_user',
+  'ask_user_answered',
+  'todo_event',
   'subagent_event',
   'user_input',
 ] as const satisfies readonly WireEventType[];
@@ -147,6 +149,12 @@ export function decodeFrame(raw: unknown): DecodeResult {
         typeof e.question !== 'string' ||
         (e.questiontype !== 'single' && e.questiontype !== 'multiple' && e.questiontype !== 'text'))
     ) {
+      return { ok: false, reason: 'shape', raw };
+    }
+    if (e.type === 'ask_user_answered' && typeof e.id !== 'string') {
+      return { ok: false, reason: 'shape', raw };
+    }
+    if (e.type === 'todo_event' && !Array.isArray(e.todos)) {
       return { ok: false, reason: 'shape', raw };
     }
     if (e.type === 'subagent_event') {

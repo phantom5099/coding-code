@@ -1,6 +1,7 @@
 import { Cause, Effect, Either, Fiber, Layer, Option, Stream } from 'effect';
 import { randomUUID } from 'node:crypto';
 import {
+  GLOBAL_CONFIG_SCOPE,
   AgentError,
   Result,
   normalizePath,
@@ -36,10 +37,9 @@ import {
 import { McpService } from '@codingcode/mcp';
 import { MemoryService } from '@codingcode/memory';
 import { RulesService } from '@codingcode/rules';
-import { SkillService } from '@codingcode/skill';
+import { SkillService, type Skill } from '@codingcode/skill';
 import { ToolExecutorService, type ToolBatchContext, type ToolCatalog, type ToolResult } from '@codingcode/tool';
 import { BUILD_PROMPT, buildSystemPrompt, renderSkillBlock } from './prompt.js';
-import type { TodoItem } from '@codingcode/todo';
 import { loadConfig, createLogger } from '@codingcode/infra';
 
 interface AgentLoopContext {
@@ -48,6 +48,7 @@ interface AgentLoopContext {
   readonly abortSignal: AbortSignal | undefined;
   readonly catalog: ToolCatalog;
   readonly rulesText: string;
+  readonly availableSkills: ReadonlyArray<Pick<Skill, 'name' | 'description'>>;
   readonly permissionMode: PermissionMode;
   readonly sandbox?: SandboxConfig;
   readonly systemPrompt?: string;
@@ -207,7 +208,12 @@ export const AgentLayer = Layer.effect(
           state.memorySnapshot = yield* memory.loadMemoryForPrompt(state.cwd);
 
           const mcpTools = yield* mcp.listProjectMcpTools(normalizedCwd);
-          const catalog = yield* executor.prepare(mcpTools);
+          const catalog = yield* executor.prepare({
+            mcpTools,
+            allowedTools: opts.allowedTools,
+            deferUnactivated: true,
+            sessionId: sid,
+          });
 
           const toolEnv = yield* toolEnvPort.getToolEnv();
 
@@ -215,9 +221,18 @@ export const AgentLayer = Layer.effect(
           const parts = yield* session.materializeInput(state, input);
           yield* session.recordUser(state, parts);
 
+          const globalSkills = yield* skills.getAll(GLOBAL_CONFIG_SCOPE);
+          const projectSkills = yield* skills.getAll(projectConfigScope(state.cwd));
+          const mergedSkillsMap = new Map<string, Skill>();
+          for (const s of [...globalSkills, ...projectSkills]) {
+            mergedSkillsMap.set(s.name, s);
+          }
+          const availableSkills = [...mergedSkillsMap.values()];
+
           if (opts.skills?.length) {
-            const all = yield* skills.getAll(projectConfigScope(state.cwd));
-            const chosen = all.filter((s) => opts.skills!.some((m) => m.path === s.skillPath));
+            const chosen = availableSkills.filter((s) =>
+              opts.skills!.some((m) => m.path === s.skillPath)
+            );
             if (chosen.length) {
               const entries = yield* Effect.forEach(chosen, (s) =>
                 skills.readContent(s.skillPath).pipe(Effect.map((body) => ({ skill: s, body })))
@@ -239,6 +254,7 @@ export const AgentLayer = Layer.effect(
             model,
             catalog,
             rulesText,
+            availableSkills,
             abortSignal: opts.signal,
             permissionMode: effectivePerm,
             sandbox: opts.sandbox,
@@ -290,11 +306,11 @@ export const AgentLayer = Layer.effect(
     function agentLoopInternal(
       loop: AgentLoopContext
     ): Effect.Effect<Result<string, AgentError>, AgentError> {
-      const { state, model, abortSignal, catalog, rulesText, permissionMode, sandbox, emit } = loop;
+      const { state, model, abortSignal, catalog, rulesText, availableSkills, permissionMode, sandbox, emit } = loop;
       const sid = state.sessionId;
       const projectPath = state.cwd;
       const sessionKey: SessionKey = { cwd: projectPath, sessionId: sid };
-      const { tools, lookup: toolLookup } = catalog;
+      const { lookup: toolLookup } = catalog;
 
       const emitTurnEnd = (status: 'done' | 'error' | 'maxSteps' | 'aborted') =>
         hooks.emit(HOOK_POINT.AGENT_TURN_END, {
@@ -311,6 +327,7 @@ export const AgentLayer = Layer.effect(
           shell: process.env.SHELL || process.env.ComSpec || 'bash',
           rules: rulesText,
           customSystemPrompt: loop.systemPrompt ?? BUILD_PROMPT,
+          availableSkills,
         });
 
         const memoryBlock = state.memorySnapshot;
@@ -319,6 +336,8 @@ export const AgentLayer = Layer.effect(
 
         let stopContinuations = 0;
         let lastResult: Result<string, AgentError> | null = null;
+        const grantedReadable = new Set<string>(sandbox?.additionalReadableRoots ?? []);
+        const grantedWritable = new Set<string>(sandbox?.additionalWritableRoots ?? []);
         const sessionRef: SessionRef = sessionRefOf(state);
 
         const absorbPendingInputs = () =>
@@ -380,7 +399,7 @@ export const AgentLayer = Layer.effect(
                 for await (const part of llm.completeStream({
                   messages: llmMessages,
                   system,
-                  tools,
+                  tools: catalog.tools,
                   maxSteps: 1,
                   model,
                   signal: abortSignal,
@@ -478,6 +497,11 @@ export const AgentLayer = Layer.effect(
             }
 
             if ((yield* absorbPendingInputs()) > 0) continue;
+            const lateMailbox = yield* mailbox.drain(sid);
+            if (lateMailbox.length > 0) {
+              yield* context.absorb(sessionRef, lateMailbox);
+              continue;
+            }
 
             yield* turn.transition(sid, { kind: 'complete', reason: 'done' });
             lastResult = Result.ok(content);
@@ -493,12 +517,21 @@ export const AgentLayer = Layer.effect(
           });
           yield* context.absorb(sessionRef, [assistantToolEv]);
 
+          const effectiveSandbox: SandboxConfig = {
+            ...sandbox,
+            ...(grantedReadable.size > 0
+              ? { additionalReadableRoots: [...grantedReadable] }
+              : {}),
+            ...(grantedWritable.size > 0
+              ? { additionalWritableRoots: [...grantedWritable] }
+              : {}),
+          };
           const execCtx: ToolBatchContext = {
             session: sessionRef,
             agentName: state.agentName,
             signal: abortSignal,
             permissionMode,
-            sandbox,
+            sandbox: effectiveSandbox,
             model,
           };
           const preparedBatch = yield* executor.prepareBatch({
@@ -511,7 +544,11 @@ export const AgentLayer = Layer.effect(
           );
           const escalatedCalls = preparedBatch.escalations
             .filter((_, index) => escalationDecisions[index]?.type === 'allow')
-            .map(({ prepared }) => prepared);
+            .map(({ prepared, request }) => {
+              for (const r of request.additionalReadableRoots ?? []) grantedReadable.add(r);
+              for (const w of request.additionalWritableRoots ?? []) grantedWritable.add(w);
+              return prepared;
+            });
           const decisions = yield* approval.evaluateBatch(
             preparedBatch.prepared.map((prepared) => ({
               prepared,
@@ -571,21 +608,24 @@ export const AgentLayer = Layer.effect(
           const allResults = toolCalls
             .map((tc) => resultsById.get(tc.id))
             .filter((r): r is ToolResult => r !== undefined);
-          const argsById = new Map(toolCalls.map((tc) => [tc.id, tc.arguments] as const));
 
           for (const r of allResults) {
             const output = r.status === 'denied' ? `[Denied] ${r.reason}` : r.output;
+            const storedParts =
+              r.status === 'ok' && r.parts && r.parts.length > 0
+                ? yield* session.materializeInput(state, r.parts)
+                : undefined;
             const toolEv = yield* session.recordToolResult(state, {
               toolCallId: r.id,
               toolName: r.name,
               output,
+              ...(storedParts ? { parts: storedParts } : {}),
+              status: r.status,
+              ...(r.compactable !== undefined ? { compactable: r.compactable } : {}),
+              ...(r.includeInMemory !== undefined ? { includeInMemory: r.includeInMemory } : {}),
             });
             yield* context.absorb(sessionRef, [toolEv]);
             const outcome = toolOutcomeOf(r);
-            const todos =
-              r.status === 'ok' && r.name === 'todo_write'
-                ? (argsById.get(r.id)?.plan as TodoItem[] | undefined)
-                : undefined;
             emit({
               family: 'event',
               event: {
@@ -593,7 +633,6 @@ export const AgentLayer = Layer.effect(
                 id: r.id,
                 name: r.name,
                 outcome,
-                ...(todos ? { todos } : {}),
               },
             });
           }

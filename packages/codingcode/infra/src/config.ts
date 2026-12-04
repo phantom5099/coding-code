@@ -32,10 +32,31 @@ export interface WebDeepSeekConfig {
   apiKeyEnv: string;
 }
 
+export interface WebTavilyConfig {
+  baseUrl: string;
+  apiKeyEnv: string;
+}
+
+export interface WebBraveConfig {
+  baseUrl: string;
+  apiKeyEnv: string;
+}
+
+export interface WebOpenAIConfig {
+  baseUrl: string;
+  apiKeyEnv: string;
+  model: string;
+}
+
+export type WebSearchProviderId = 'auto' | 'openai' | 'deepseek' | 'tavily' | 'brave';
+
 export interface WebConfig {
-  searchProvider: 'deepseek';
+  searchProvider: WebSearchProviderId;
   fetchProvider: 'deepseek' | 'http';
   deepseek: WebDeepSeekConfig;
+  tavily: WebTavilyConfig;
+  brave: WebBraveConfig;
+  openai: WebOpenAIConfig;
 }
 
 export interface AppConfig {
@@ -61,6 +82,9 @@ export interface AppConfigPatch {
     readonly searchProvider?: WebConfig['searchProvider'];
     readonly fetchProvider?: WebConfig['fetchProvider'];
     readonly deepseek?: Partial<WebDeepSeekConfig>;
+    readonly tavily?: Partial<WebTavilyConfig>;
+    readonly brave?: Partial<WebBraveConfig>;
+    readonly openai?: Partial<WebOpenAIConfig>;
   };
 }
 
@@ -79,11 +103,24 @@ export const DEFAULT_SUBAGENT: SubagentConfig = {
 };
 
 export const DEFAULT_WEB: WebConfig = {
-  searchProvider: 'deepseek',
+  searchProvider: 'auto',
   fetchProvider: 'http',
   deepseek: {
     baseUrl: 'https://api.deepseek.com/v1/tools',
     apiKeyEnv: 'DEEPSEEK_API_KEY',
+  },
+  tavily: {
+    baseUrl: 'https://api.tavily.com',
+    apiKeyEnv: 'TAVILY_API_KEY',
+  },
+  brave: {
+    baseUrl: 'https://api.search.brave.com',
+    apiKeyEnv: 'BRAVE_API_KEY',
+  },
+  openai: {
+    baseUrl: 'https://api.openai.com/v1',
+    apiKeyEnv: 'OPENAI_API_KEY',
+    model: 'gpt-4o-mini',
   },
 };
 

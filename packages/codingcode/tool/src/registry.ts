@@ -3,7 +3,18 @@ import { Layer } from 'effect';
 import type { ToolDescription } from '@codingcode/model';
 import type { ToolDefinition } from './types.js';
 import { ToolRegistryService } from './port.js';
-import { canonicalizeSchema } from './utils/canonicalize-schema.js';
+import { enforceClosedSchema, isStrictJsonSchema } from './utils/canonicalize-schema.js';
+
+export function describeToolDefinition(tool: ToolDefinition<any, any>): ToolDescription {
+  const schema = enforceClosedSchema(z.toJSONSchema(tool.parameters)) as Record<string, unknown>;
+  const strict = isStrictJsonSchema(schema);
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: schema,
+    ...(strict ? { strict: true } : {}),
+  };
+}
 
 export class ToolRegistry {
   private readonly tools = new Map<string, ToolDefinition<any, any>>();
@@ -29,11 +40,7 @@ export class ToolRegistry {
   }
 
   describe(allowedTools?: ReadonlySet<string>): ToolDescription[] {
-    return this.list(allowedTools).map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      parameters: canonicalizeSchema(z.toJSONSchema(tool.parameters)) as Record<string, unknown>,
-    }));
+    return this.list(allowedTools).map(describeToolDefinition);
   }
 }
 

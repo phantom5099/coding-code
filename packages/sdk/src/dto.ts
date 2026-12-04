@@ -8,6 +8,7 @@ export type {
   UITurn,
   UITurnItem,
 } from '@codingcode/session';
+export type { TodoItem, TodoStatus } from '@codingcode/util';
 export type {
   CheckpointDiff,
   CodeRollbackResult,

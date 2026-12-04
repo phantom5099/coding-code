@@ -130,42 +130,89 @@ export function wrapUnifiedDiff(
   };
 }
 
+function buildApplyPatchDiff(patchText: string): DiffResult | null {
+  const lines = patchText.replace(/\r\n/g, '\n').split('\n');
+  const diffLines: string[] = [];
+  const files: string[] = [];
+  let insertions = 0;
+  let deletions = 0;
+  let inAddFile = false;
+
+  for (const raw of lines) {
+    if (raw === '*** Begin Patch' || raw === '*** End Patch' || raw === '*** End of File') {
+      inAddFile = false;
+      continue;
+    }
+    if (raw.startsWith('*** Add File: ')) {
+      const p = raw.slice('*** Add File: '.length).trim();
+      files.push(p);
+      inAddFile = true;
+      diffLines.push(`diff --git a/${p} b/${p}`, 'new file mode 100644', '--- /dev/null', `+++ b/${p}`, '@@ -0,0 +1 @@');
+      continue;
+    }
+    if (raw.startsWith('*** Delete File: ')) {
+      const p = raw.slice('*** Delete File: '.length).trim();
+      files.push(p);
+      inAddFile = false;
+      diffLines.push(`diff --git a/${p} b/${p}`, `--- a/${p}`, '+++ /dev/null');
+      continue;
+    }
+    if (raw.startsWith('*** Update File: ')) {
+      const p = raw.slice('*** Update File: '.length).trim();
+      files.push(p);
+      inAddFile = false;
+      diffLines.push(`diff --git a/${p} b/${p}`, `--- a/${p}`, `+++ b/${p}`);
+      continue;
+    }
+    if (raw.startsWith('*** Move to: ')) {
+      const p = raw.slice('*** Move to: '.length).trim();
+      diffLines.push(`rename to ${p}`);
+      continue;
+    }
+    if (raw === '@@' || raw.startsWith('@@ ')) {
+      diffLines.push(raw === '@@' ? '@@ -1 +1 @@' : `@@ -1 +1 @@ ${raw.slice(3)}`);
+      continue;
+    }
+    if (inAddFile && raw.startsWith('+')) {
+      insertions++;
+      diffLines.push(raw);
+      continue;
+    }
+    if (raw.startsWith('+')) {
+      insertions++;
+      diffLines.push(raw);
+    } else if (raw.startsWith('-')) {
+      deletions++;
+      diffLines.push(raw);
+    } else if (raw.startsWith(' ')) {
+      diffLines.push(raw);
+    }
+  }
+
+  if (files.length === 0) return null;
+  const label = files.length === 1 ? files[0]! : `${files[0]!} (+${files.length - 1})`;
+  return {
+    filePath: label,
+    diff: diffLines.join('\n'),
+    insertions,
+    deletions,
+  };
+}
+
 export function buildToolDiff(
   result: Record<string, unknown> & { type: 'tool_result'; name?: string },
   callItem: Record<string, unknown> & { type: 'tool_call'; arguments?: Record<string, unknown> }
 ): Record<string, unknown> & { type: 'tool_result'; name?: string } {
-  if (result.name !== 'edit_file' && result.name !== 'write_file') return result;
+  if (result.name !== 'apply_patch') return result;
   const args = callItem.arguments ?? {};
-  const rawPath = args.path as string | undefined;
-  if (
-    result.name === 'edit_file' &&
-    rawPath &&
-    typeof args.old_string === 'string' &&
-    typeof args.new_string === 'string'
-  ) {
-    const r = computeDiff(args.old_string, args.new_string);
-    if (r.insertions > 0 || r.deletions > 0) {
-      const w = wrapUnifiedDiff(rawPath, args.old_string, r.diff, r.insertions, r.deletions);
-      return {
-        ...result,
-        diff: w.diff,
-        filePath: w.filePath,
-        insertions: w.insertions,
-        deletions: w.deletions,
-      };
-    }
-  } else if (result.name === 'write_file' && rawPath && typeof args.content === 'string') {
-    const r = computeDiff('', args.content);
-    if (r.insertions > 0 || r.deletions > 0) {
-      const w = wrapUnifiedDiff(rawPath, '', r.diff, r.insertions, r.deletions);
-      return {
-        ...result,
-        diff: w.diff,
-        filePath: w.filePath,
-        insertions: w.insertions,
-        deletions: w.deletions,
-      };
-    }
-  }
-  return result;
+  if (typeof args.patch !== 'string') return result;
+  const parsed = buildApplyPatchDiff(args.patch);
+  if (!parsed) return result;
+  return {
+    ...result,
+    diff: parsed.diff,
+    filePath: parsed.filePath,
+    insertions: parsed.insertions,
+    deletions: parsed.deletions,
+  };
 }

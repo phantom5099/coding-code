@@ -91,7 +91,7 @@ const deleteSession: Handler = Effect.gen(function* () {
   yield* session.deleteSession({ cwd, sessionId });
   yield* context.dispose(sessionId);
   yield* mailbox.dispose(sessionId);
-  yield* todo.dispose(sessionId);
+  yield* todo.dispose(sessionId, cwd);
   yield* turn.dispose(sessionId);
   return json({ ok: true });
 });
@@ -102,6 +102,14 @@ const sessionHistory: Handler = Effect.gen(function* () {
   if (!cwd) return yield* Effect.fail(new AgentError('CONFIG_MISSING', 'cwd required'));
   const session = yield* SessionService;
   return json(yield* session.readUITurns({ cwd, sessionId: id ?? '' }));
+});
+
+const sessionTodos: Handler = Effect.gen(function* () {
+  const { id } = yield* pathParams;
+  const { cwd } = yield* query;
+  if (!cwd) return yield* Effect.fail(new AgentError('CONFIG_MISSING', 'cwd required'));
+  const todo = yield* TodoService;
+  return json(todo.read(id ?? '', cwd));
 });
 
 const getPermissionMode: Handler = Effect.gen(function* () {
@@ -286,6 +294,7 @@ export const addSessionsRoutes = (router: Router): Router => {
     HttpRouter.post('/api/sessions/:id/compact', compactSession),
     HttpRouter.del('/api/sessions/:id', deleteSession),
     HttpRouter.get('/api/sessions/:id/history', sessionHistory),
+    HttpRouter.get('/api/sessions/:id/todos', sessionTodos),
     HttpRouter.get('/api/sessions/:id/permission-mode', getPermissionMode),
     HttpRouter.put('/api/sessions/:id/permission-mode', setPermissionMode)
   );
