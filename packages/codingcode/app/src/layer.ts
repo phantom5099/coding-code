@@ -28,6 +28,7 @@ import {
 import { TurnRegistryLayer } from '@codingcode/turn';
 import { MailboxLayer } from '@codingcode/mailbox';
 import { SchedulerLayer } from '@codingcode/scheduler';
+import { TranscriptionLayer } from '@codingcode/transcription';
 
 const InfraLayer = Layer.mergeAll(
   HookLayer,
@@ -125,6 +126,7 @@ export const AppLayer = Layer.mergeAll(
   SubagentRunRegistryWithDeps,
   TurnWithDeps,
   SchedulerLayer,
+  TranscriptionLayer,
   EventSinkLayer
 );
 

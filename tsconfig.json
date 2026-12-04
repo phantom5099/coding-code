@@ -4,6 +4,7 @@
     { "path": "./packages/codingcode/util" },
     { "path": "./packages/codingcode/sandbox" },
     { "path": "./packages/codingcode/infra" },
+    { "path": "./packages/codingcode/transcription" },
     { "path": "./packages/codingcode/checkpoint" },
     { "path": "./packages/codingcode/rules" },
     { "path": "./packages/codingcode/skill" },

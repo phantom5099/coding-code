@@ -26,7 +26,7 @@
 
 | 路径 | 职责 | 必读规范 |
 |---|---|---|
-| `packages/codingcode/` | 核心引擎：30 个 `@codingcode/*` 领域子包与集成测试宿主 `@codingcode/core` | [packages/codingcode/AGENTS.md](packages/codingcode/AGENTS.md) |
+| `packages/codingcode/` | 核心引擎：31 个 `@codingcode/*` 领域子包与集成测试宿主 `@codingcode/core` | [packages/codingcode/AGENTS.md](packages/codingcode/AGENTS.md) |
 | `packages/sdk/` | 类型化 HTTP/SSE 客户端与入站帧校验（`@codingcode/sdk`） | [packages/sdk/AGENTS.md](packages/sdk/AGENTS.md) |
 | `packages/desktop/` | Electron + React 桌面应用（`@codingcode/desktop`） | [packages/desktop/AGENTS.md](packages/desktop/AGENTS.md) |
 | `config/models.json` | 随代码发布的模型供应商、协议、上下文窗口与多模态能力目录 | 增改内置模型目录时直接读该文件 |

@@ -18,8 +18,11 @@ import type {
   SessionSummary,
   SkillEntry,
   TodoItem,
+  TranscriptionConfigView,
+  TranscriptionResult,
   UITurn,
   UpdateAutomationInput,
+  UpdateTranscriptionConfigInput,
   UserHookConfig,
 } from './dto.js';
 import type { PermissionMode } from './types.js';
@@ -35,6 +38,9 @@ export type {
   RunAutomationResult,
   SkillEntry,
   TodoItem,
+  TranscriptionConfigView,
+  TranscriptionResult,
+  UpdateTranscriptionConfigInput,
 };
 
 export interface SessionClient {
@@ -164,6 +170,21 @@ export interface SettingsClient {
     cwd: string;
     mode: PermissionMode;
   }): Promise<void>;
+  getTranscriptionConfig(): Promise<TranscriptionConfigView>;
+  updateTranscriptionConfig(patch: UpdateTranscriptionConfigInput): Promise<TranscriptionConfigView>;
+}
+
+export interface TranscribeAudioInput {
+  readonly audio: Blob | Uint8Array;
+  readonly mimeType?: string;
+  readonly filename?: string;
+  readonly language?: string;
+  readonly prompt?: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface TranscriptionClient {
+  transcribe(input: TranscribeAudioInput): Promise<TranscriptionResult>;
 }
 
 export interface AutomationClient {

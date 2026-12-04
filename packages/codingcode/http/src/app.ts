@@ -12,6 +12,7 @@ import { addAskUserRoutes } from './routes/askuser.js';
 import { addSettingsRoutes } from './routes/settings.js';
 import { addAutomationsRoutes } from './routes/automations.js';
 import { addSubagentsRoutes } from './routes/subagents.js';
+import { addTranscriptionRoutes } from './routes/transcription.js';
 
 export const corsMiddleware = HttpMiddleware.cors({
   allowedOrigins: ['*'],
@@ -32,7 +33,8 @@ export const buildRouter = (): HttpRouter.HttpRouter<any, any> =>
     addAskUserRoutes,
     addSettingsRoutes,
     addAutomationsRoutes,
-    addSubagentsRoutes
+    addSubagentsRoutes,
+    addTranscriptionRoutes
   );
 
 

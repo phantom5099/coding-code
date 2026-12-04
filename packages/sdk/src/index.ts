@@ -4,12 +4,15 @@ import { createHttpSessionClient } from './http/sessions.js';
 import { createHttpModelClient } from './http/models.js';
 import { createHttpSettingsClient } from './http/settings.js';
 import { createHttpAutomationClient } from './http/automations.js';
+import { createHttpTranscriptionClient } from './http/transcription.js';
 import type {
   AgentRuntimeClient,
   SessionClient,
   ModelClient,
   SettingsClient,
   AutomationClient,
+  TranscriptionClient,
+  TranscribeAudioInput,
   AgentConfigView,
   InputPart,
 } from './contracts.js';
@@ -35,6 +38,8 @@ export type {
   ModelClient,
   SettingsClient,
   AutomationClient,
+  TranscriptionClient,
+  TranscribeAudioInput,
   AgentConfigView,
   InputPart,
 };
@@ -46,6 +51,9 @@ export type {
   CompressResult,
   RunAutomationResult,
   SkillEntry,
+  TranscriptionConfigView,
+  TranscriptionResult,
+  UpdateTranscriptionConfigInput,
 } from './contracts.js';
 
 export type {
@@ -63,6 +71,7 @@ export type {
   SessionSummary,
   StoredMediaPart,
   StoredPart,
+  TranscriptionDriver,
   UITurn,
   UITurnItem,
   UpdateAutomationInput,
@@ -90,6 +99,7 @@ export interface HttpClients {
   models: ModelClient;
   settings: SettingsClient;
   automations: AutomationClient;
+  transcription: TranscriptionClient;
 }
 
 export function createHttpClients(baseUrl: string): HttpClients {
@@ -100,5 +110,6 @@ export function createHttpClients(baseUrl: string): HttpClients {
     models: createHttpModelClient(request),
     settings: createHttpSettingsClient(request),
     automations: createHttpAutomationClient(request),
+    transcription: createHttpTranscriptionClient(baseUrl),
   };
 }

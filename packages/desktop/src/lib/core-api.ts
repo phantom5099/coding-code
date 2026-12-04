@@ -20,6 +20,11 @@ import {
   type RollbackContextResult,
   type SkillEntry,
   type TodoItem,
+  type TranscribeAudioInput,
+  type TranscriptionConfigView,
+  type TranscriptionDriver,
+  type TranscriptionResult,
+  type UpdateTranscriptionConfigInput,
   type UserHookConfig,
 } from '@codingcode/sdk';
 
@@ -315,4 +320,28 @@ export function deleteAutomation(id: string): Promise<void> {
 
 export function runAutomationOnce(id: string): Promise<RunAutomationResult> {
   return clients.automations.runAutomationOnce(id);
+}
+
+// ---- Speech-to-Text Transcription ----
+
+export type {
+  TranscribeAudioInput,
+  TranscriptionConfigView,
+  TranscriptionDriver,
+  TranscriptionResult,
+  UpdateTranscriptionConfigInput,
+};
+
+export function transcribeAudio(input: TranscribeAudioInput): Promise<TranscriptionResult> {
+  return clients.transcription.transcribe(input);
+}
+
+export function getTranscriptionConfig(): Promise<TranscriptionConfigView> {
+  return clients.settings.getTranscriptionConfig();
+}
+
+export function updateTranscriptionConfig(
+  patch: UpdateTranscriptionConfigInput
+): Promise<TranscriptionConfigView> {
+  return clients.settings.updateTranscriptionConfig(patch);
 }

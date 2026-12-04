@@ -19,6 +19,7 @@
     "@codingcode/sink": "workspace:*",
     "@codingcode/skill": "workspace:*",
     "@codingcode/todo": "workspace:*",
+    "@codingcode/transcription": "workspace:*",
     "@codingcode/util": "workspace:*"
   }
 }

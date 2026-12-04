@@ -8,7 +8,7 @@ Coding Code 的全局配置存放在 `~/.codingcode/`，项目级配置存放在
 
 | 文件 / 目录 | 位置 | 作用域 | 用途 | 详见 |
 |---|---|---|---|---|
-| `config.yaml` | `~/.codingcode/config.yaml` | 全局 | 应用主配置（步数、权限模式、默认模型、记忆、子智能体、网络搜索与抓取提供方） | 本文档 §2 |
+| `config.yaml` | `~/.codingcode/config.yaml` | 全局 | 应用主配置（步数、权限模式、默认模型、记忆、子智能体、网络搜索/抓取提供方与语音转写） | 本文档 §2 |
 | `rules.md` | `~/.codingcode/rules.md` | 全局 | 全局提示词规则，对所有项目生效 | 本文档 §3 |
 | `AGENTS.md` | `<project>/AGENTS.md` | 项目 | 项目级规则与工程约定，注入当前项目会话 | 本文档 §3 |
 | `mcp.yaml` | `~/.codingcode/mcp.yaml`<br>`<project>/.codingcode/mcp.yaml` | 全局 + 项目 | MCP 外部工具与资源服务配置（同名按项目级覆盖） | [tools-and-mcp.md](tools-and-mcp.md) |
@@ -62,6 +62,14 @@ web:
     baseUrl: "https://api.openai.com/v1"
     apiKeyEnv: "OPENAI_API_KEY"
     model: "gpt-4o-mini"
+
+transcription:
+  enabled: true                 # 是否在桌面端输入框启用语音转文字
+  driver: openai-compatible     # 转写驱动：openai-compatible | deepseek | mimo
+  baseUrl: "https://api.openai.com/v1"
+  apiKeyEnv: "OPENAI_API_KEY"
+  model: "whisper-1"
+  language: ""                  # 可选 ISO-639-1 语言代码（如 zh / en），留空自动识别
 ```
 
 ### 字段说明
@@ -83,6 +91,12 @@ web:
 | `web.tavily.*` | `https://api.tavily.com` / `'TAVILY_API_KEY'` | Tavily Search API 地址与 API Key 环境变量名 |
 | `web.brave.*` | `https://api.search.brave.com` / `'BRAVE_API_KEY'` | Brave Search API 地址与 API Key 环境变量名 |
 | `web.openai.*` | `https://api.openai.com/v1` / `'OPENAI_API_KEY'` / `'gpt-4o-mini'` | OpenAI Responses `web_search_preview` 接口地址、API Key 环境变量名与搜索模型（配置文件只存环境变量名，不存明文密钥） |
+| `transcription.enabled` | `true` | 是否启用语音转文字功能；关闭后桌面端隐藏麦克风按钮且转写接口拒绝调用 |
+| `transcription.driver` | `'openai-compatible'` | 语音转写后端驱动：`'openai-compatible'`（`/audio/transcriptions`）、`'deepseek'`（`/v1/tools/asr`）或 `'mimo'`（小米 MiMo `/chat/completions` `input_audio`）；非法值自动回退为 `'openai-compatible'` |
+| `transcription.baseUrl` | `'https://api.openai.com/v1'` | 转写服务根地址；未显式填写时按 `driver` 自动回退（`'openai-compatible'` 为 `'https://api.openai.com/v1'`，`'deepseek'` 为 `'https://api.deepseek.com/v1/tools'`，`'mimo'` 为 `'https://api.xiaomimimo.com/v1'`；仅支持 `http`/`https` 且不得内嵌凭据） |
+| `transcription.apiKeyEnv` | `'OPENAI_API_KEY'` | 读取转写服务 API Key 的环境变量名称；未显式填写时按 `driver` 回退为 `'OPENAI_API_KEY'` / `'DEEPSEEK_API_KEY'` / `'MIMO_API_KEY'`（须为合法环境变量标识符，不存明文密钥） |
+| `transcription.model` | `'whisper-1'` | 转写模型名称；未显式填写时 `'openai-compatible'` 回退为 `'whisper-1'`、`'mimo'` 回退为 `'mimo-v2.5-asr'`、`'deepseek'` 回退为 `''`（无需填写） |
+| `transcription.language` | `''` | 可选识别语言代码（如 `'zh'`、`'en'`），留空由转写服务自动识别（`driver: 'deepseek'` 固定自动识别） |
 
 ### 运行端口与模型目录说明
 

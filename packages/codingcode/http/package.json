@@ -22,6 +22,7 @@
     "@codingcode/approval": "workspace:*",
     "@codingcode/askuser": "workspace:*",
     "@codingcode/infra": "workspace:*",
+    "@codingcode/transcription": "workspace:*",
     "@codingcode/agent": "workspace:*",
     "@codingcode/browser": "workspace:*",
     "@codingcode/fs": "workspace:*",

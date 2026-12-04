@@ -17,7 +17,7 @@
 
 ## 2. 子包分层与无环依赖（DAG）
 
-30 个子包之间严格保持单向无环依赖（底向上）：
+31 个子包之间严格保持单向无环依赖（底向上）：
 
 ```text
 第 0 层（零内部依赖原语）
@@ -26,7 +26,7 @@
 第 1 层（基础设施、模型、存储与邮箱）
   infra / rules ← util
   sandbox ← util + @codingcode/process-sandbox
-  hook / mcp / model ← util + infra
+  hook / mcp / model / transcription ← util + infra
   session ← util + model
   mailbox ← session
 
@@ -52,7 +52,7 @@
   agent ← 第 0–2 层端口契约（不依赖 fs/bash/jobs/web/browser/ptc/todo/askuser/subagent/scheduler/http）
   subagent ← agent + session + mailbox + sink + turn + hook + context + tool + model + sandbox + infra + util
   scheduler ← agent + model + infra + sandbox + util
-  http ← agent + subagent + scheduler + approval + askuser + todo + session + context + checkpoint + turn + sink + mailbox + ...
+  http ← agent + subagent + scheduler + approval + askuser + todo + session + context + checkpoint + turn + sink + mailbox + transcription + ...
   app ← 全部子包（唯一组合根：app/src/layer.ts + 进程入口 app/src/cli.ts）
 ```
 
@@ -70,6 +70,7 @@
 | `rules` | `~/.codingcode/rules.md`（全局）与项目根 `./AGENTS.md` 装载合并 |
 | `skill` | 全局/项目 `SKILL.md` 发现、内置 `automation` 技能渲染及 `use_skill` 按需加载工具 |
 | `model` | `config/models.json` 模型目录解析、能力判定（vision/audio/reasoning）、Vercel AI SDK 多厂商流式与多模态工具结果适配 |
+| `transcription` | 可插拔语音转写服务端口（`TranscriptionService`）与多厂商云端转写实现（OpenAI `/audio/transcriptions` 兼容、DeepSeek `/v1/tools/asr`、小米 MiMo ASR） |
 | `hook` | 12 个钩子点的全局/项目 YAML 合并与子进程 observer / decision 执行 |
 | `mcp` | 全局/项目 `mcp.yaml` 原始存取与运行时 `${VAR}` 展开、配置指纹热重连、单服务探活诊断（`activateServer`）、stdio / StreamableHTTP 连接池与多模态工具/Resources 映射 |
 | `session` | 会话元数据、JSONL 追加转录（含工具结果多模态 `parts` 与压缩/记忆资格戳记）、媒体资产落盘、父子会话谱系定位与历史回放折叠 |
@@ -112,6 +113,7 @@
 | 改会话 JSONL 事件格式或历史折叠 | `session/src/`（注意同步 `@codingcode/sdk` 的类型重导出与桌面端渲染） |
 | 改 `config.yaml` 配置字段与默认值 | `infra/src/config.ts` |
 | 改模型清单或供应商适配 | `config/models.json`、`model/src/` |
+| 改语音转写契约或转写提供方适配 | `transcription/src/`、`infra/src/config.ts` |
 | 改 HTTP 路由或请求处理 | `http/src/app.ts`、`http/src/routes/*.ts` |
 | 改全量依赖装配或服务启动流程 | `app/src/layer.ts`、`app/src/cli.ts` |
 

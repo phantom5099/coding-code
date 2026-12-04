@@ -170,6 +170,9 @@ importers:
       '@codingcode/tool':
         specifier: workspace:*
         version: link:tool
+      '@codingcode/transcription':
+        specifier: workspace:*
+        version: link:transcription
       '@codingcode/turn':
         specifier: workspace:*
         version: link:turn
@@ -317,6 +320,9 @@ importers:
       '@codingcode/tool':
         specifier: workspace:*
         version: link:../tool
+      '@codingcode/transcription':
+        specifier: workspace:*
+        version: link:../transcription
       '@codingcode/turn':
         specifier: workspace:*
         version: link:../turn
@@ -560,6 +566,9 @@ importers:
       '@codingcode/todo':
         specifier: workspace:*
         version: link:../todo
+      '@codingcode/transcription':
+        specifier: workspace:*
+        version: link:../transcription
       '@codingcode/turn':
         specifier: workspace:*
         version: link:../turn
@@ -888,6 +897,18 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
 
+  packages/codingcode/transcription:
+    dependencies:
+      '@codingcode/infra':
+        specifier: workspace:*
+        version: link:../infra
+      '@codingcode/util':
+        specifier: workspace:*
+        version: link:../util
+      effect:
+        specifier: ^3.21.2
+        version: 3.21.2
+
   packages/codingcode/turn:
     dependencies:
       '@codingcode/model':
@@ -1059,6 +1080,9 @@ importers:
       '@codingcode/todo':
         specifier: workspace:*
         version: link:../codingcode/todo
+      '@codingcode/transcription':
+        specifier: workspace:*
+        version: link:../codingcode/transcription
       '@codingcode/util':
         specifier: workspace:*
         version: link:../codingcode/util

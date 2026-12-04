@@ -5,6 +5,7 @@ import { addAgentSettingsRoutes } from './agent.js';
 import { addHooksSettingsRoutes } from './hooks.js';
 import { addMcpSettingsRoutes } from './mcp.js';
 import { addSkillsSettingsRoutes } from './skills.js';
+import { addTranscriptionSettingsRoutes } from './transcription-settings.js';
 
 export const addSettingsRoutes = (router: Router): Router =>
   pipe(
@@ -13,5 +14,6 @@ export const addSettingsRoutes = (router: Router): Router =>
     addAgentSettingsRoutes,
     addHooksSettingsRoutes,
     addMcpSettingsRoutes,
-    addSkillsSettingsRoutes
+    addSkillsSettingsRoutes,
+    addTranscriptionSettingsRoutes
   );

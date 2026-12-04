@@ -33,6 +33,10 @@ mac:
     - target: dmg
       arch: [x64, arm64]
   category: public.app-category.developer-tools
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Coding Agent 需要访问麦克风以将语音转写为输入框文本。
 
 linux:
   target:
