@@ -21,6 +21,7 @@ import {
   type SkillEntry,
   type TranscribeAudioInput,
   type TranscriptionConfigView,
+  type TranscriptionDriver,
   type TranscriptionResult,
   type UpdateTranscriptionConfigInput,
   type UserHookConfig,
@@ -321,6 +322,7 @@ export function runAutomationOnce(id: string): Promise<RunAutomationResult> {
 export type {
   TranscribeAudioInput,
   TranscriptionConfigView,
+  TranscriptionDriver,
   TranscriptionResult,
   UpdateTranscriptionConfigInput,
 };

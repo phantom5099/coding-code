@@ -2,6 +2,8 @@ import { Effect, Layer } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { loadConfig, type TranscriptionConfig } from '@codingcode/infra';
 import { TranscriptionService } from './port.js';
+import { createDeepSeekTranscriptionProvider } from './providers/deepseek.js';
+import { createMiMoTranscriptionProvider } from './providers/mimo.js';
 import { createOpenAICompatibleTranscriptionProvider } from './providers/openai-compatible.js';
 import type { TranscriptionProvider, TranscriptionRequest, TranscriptionResult } from './types.js';
 
@@ -18,6 +20,10 @@ export const resolveTranscriptionProvider: TranscriptionProviderFactory = (cfg) 
   switch (cfg.driver) {
     case 'openai-compatible':
       return Effect.succeed(createOpenAICompatibleTranscriptionProvider(cfg));
+    case 'deepseek':
+      return Effect.succeed(createDeepSeekTranscriptionProvider(cfg));
+    case 'mimo':
+      return Effect.succeed(createMiMoTranscriptionProvider(cfg));
     default:
       return Effect.fail(
         new AgentError('CONFIG_INVALID', `Unsupported transcription driver: ${String(cfg.driver)}`)

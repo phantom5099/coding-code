@@ -16,6 +16,16 @@ function startsWithRiff(bytes: Uint8Array): boolean {
   );
 }
 
+function startsWithOggS(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x4f &&
+    bytes[1] === 0x67 &&
+    bytes[2] === 0x67 &&
+    bytes[3] === 0x53
+  );
+}
+
 function resolveAudioMime(bytes: Uint8Array, declaredMime: string): string {
   const sniffed = sniffMediaMime(bytes);
   if (sniffed !== null) {
@@ -27,9 +37,15 @@ function resolveAudioMime(bytes: Uint8Array, declaredMime: string): string {
   if (startsWithRiff(bytes)) {
     throw AgentError.invalidInput('Invalid RIFF container: expected WAVE audio');
   }
+  if (startsWithOggS(bytes)) {
+    return 'audio/ogg';
+  }
   const normalized = declaredMime.trim().toLowerCase().split(';')[0]?.trim() ?? '';
   if (normalized === 'audio/wav' || normalized === 'audio/x-wav') {
     throw AgentError.invalidInput('Declared audio/wav payload is missing RIFF/WAVE header');
+  }
+  if (normalized === 'audio/ogg' || normalized === 'application/ogg') {
+    throw AgentError.invalidInput('Declared Ogg payload is missing OggS header');
   }
   if (normalized.startsWith('audio/')) return normalized;
   throw AgentError.invalidInput('Unsupported audio format: expected an audio/* file');

@@ -12,10 +12,15 @@ import { AgentError } from '@codingcode/util';
 import type { TranscriptionConfigView } from '../dto.js';
 import { json, readJson, type Handler, type Router } from '../handler.js';
 
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
 function readTranscriptionConfigView(): TranscriptionConfigView {
   const cfg = loadConfig().transcription;
   const envName = cfg.apiKeyEnv.trim();
-  const apiKeyConfigured = Boolean(envName && process.env[envName]?.trim());
+  const rawVal = envName && Object.hasOwn(process.env, envName) ? process.env[envName] : undefined;
+  const apiKeyConfigured = typeof rawVal === 'string' && rawVal.trim().length > 0;
   return {
     ...cfg,
     apiKeyConfigured,
@@ -25,7 +30,13 @@ function readTranscriptionConfigView(): TranscriptionConfigView {
 const getTranscriptionSettings: Handler = Effect.sync(() => json(readTranscriptionConfigView()));
 
 const putTranscriptionSettings: Handler = Effect.gen(function* () {
-  const body = yield* readJson<Record<string, unknown>>();
+  const rawBody = yield* readJson<unknown>();
+  if (!isRecord(rawBody)) {
+    return yield* Effect.fail(
+      new AgentError('CONFIG_INVALID', 'Request body must be a JSON object')
+    );
+  }
+  const body = rawBody;
   const patch: Partial<TranscriptionConfig> = {};
 
   if (body.enabled !== undefined) {
@@ -70,13 +81,19 @@ const putTranscriptionSettings: Handler = Effect.gen(function* () {
     });
   }
 
+  const effectiveDriver = patch.driver ?? loadConfig().transcription.driver;
+
   if (body.model !== undefined) {
-    if (typeof body.model !== 'string' || !body.model.trim()) {
+    if (typeof body.model !== 'string') {
+      return yield* Effect.fail(new AgentError('CONFIG_INVALID', 'model must be a string'));
+    }
+    const trimmedModel = body.model.trim();
+    if (!trimmedModel && effectiveDriver !== 'deepseek') {
       return yield* Effect.fail(
         new AgentError('CONFIG_INVALID', 'model must be a non-empty string')
       );
     }
-    patch.model = body.model.trim();
+    patch.model = trimmedModel;
   }
 
   if (body.language !== undefined) {

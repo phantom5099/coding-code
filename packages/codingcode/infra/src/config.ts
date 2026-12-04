@@ -38,7 +38,7 @@ export interface WebConfig {
   deepseek: WebDeepSeekConfig;
 }
 
-export type TranscriptionDriver = 'openai-compatible';
+export type TranscriptionDriver = 'openai-compatible' | 'deepseek' | 'mimo';
 
 export interface TranscriptionConfig {
   enabled: boolean;
@@ -180,7 +180,7 @@ export function updateContextCompactionModel(compactionModel: string, configPath
 }
 
 export function isTranscriptionDriver(val: unknown): val is TranscriptionDriver {
-  return val === 'openai-compatible';
+  return val === 'openai-compatible' || val === 'deepseek' || val === 'mimo';
 }
 
 const ENV_VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -215,25 +215,50 @@ export function validateTranscriptionApiKeyEnv(raw: string): string {
   return trimmed;
 }
 
+const TRANSCRIPTION_DRIVER_DEFAULTS: Readonly<
+  Record<TranscriptionDriver, Pick<TranscriptionConfig, 'baseUrl' | 'apiKeyEnv' | 'model'>>
+> = {
+  'openai-compatible': {
+    baseUrl: DEFAULT_TRANSCRIPTION.baseUrl,
+    apiKeyEnv: DEFAULT_TRANSCRIPTION.apiKeyEnv,
+    model: DEFAULT_TRANSCRIPTION.model,
+  },
+  deepseek: {
+    baseUrl: 'https://api.deepseek.com/v1/tools',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    model: '',
+  },
+  mimo: {
+    baseUrl: 'https://api.xiaomimimo.com/v1',
+    apiKeyEnv: 'MIMO_API_KEY',
+    model: 'mimo-v2.5-asr',
+  },
+};
+
 function normalizeTranscriptionConfig(raw: unknown): TranscriptionConfig {
   if (!isRecord(raw)) {
     return { ...DEFAULT_TRANSCRIPTION };
   }
+  const driver = isTranscriptionDriver(raw.driver) ? raw.driver : DEFAULT_TRANSCRIPTION.driver;
+  const driverDefaults = TRANSCRIPTION_DRIVER_DEFAULTS[driver];
+  const rawModel = typeof raw.model === 'string' ? raw.model.trim() : undefined;
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_TRANSCRIPTION.enabled,
-    driver: isTranscriptionDriver(raw.driver) ? raw.driver : DEFAULT_TRANSCRIPTION.driver,
+    driver,
     baseUrl:
       typeof raw.baseUrl === 'string' && raw.baseUrl.trim()
         ? raw.baseUrl.trim()
-        : DEFAULT_TRANSCRIPTION.baseUrl,
+        : driverDefaults.baseUrl,
     apiKeyEnv:
       typeof raw.apiKeyEnv === 'string' && raw.apiKeyEnv.trim()
         ? raw.apiKeyEnv.trim()
-        : DEFAULT_TRANSCRIPTION.apiKeyEnv,
+        : driverDefaults.apiKeyEnv,
     model:
-      typeof raw.model === 'string' && raw.model.trim()
-        ? raw.model.trim()
-        : DEFAULT_TRANSCRIPTION.model,
+      driver === 'deepseek'
+        ? (rawModel ?? driverDefaults.model)
+        : rawModel
+          ? rawModel
+          : driverDefaults.model,
     language: typeof raw.language === 'string' ? raw.language.trim() : DEFAULT_TRANSCRIPTION.language,
   };
 }
@@ -275,9 +300,7 @@ export function loadConfig(configPath?: string): AppConfig {
   if (!isValidMaxStopContinuations(merged.maxStopContinuations)) {
     merged.maxStopContinuations = DEFAULT_CONFIG.maxStopContinuations;
   }
-  merged.transcription = normalizeTranscriptionConfig(
-    (merged as unknown as Record<string, unknown>).transcription
-  );
+  merged.transcription = normalizeTranscriptionConfig(raw.transcription);
   return merged;
 }
 

@@ -11,11 +11,11 @@
 | 文件 / 目录 | 职责 |
 |---|---|
 | `src/index.ts` | 包唯一公开入口：导出 `createHttpClients`、`ApiError`、纯媒体辅助函数、Hook 点位常量与全部契约类型 |
-| `src/contracts.ts` | 五个分域客户端接口定义：`AgentRuntimeClient`、`SessionClient`、`ModelClient`、`SettingsClient`、`AutomationClient` |
-| `src/protocol.ts` / `dto.ts` / `types.ts` | 从核心拥有者包（`@codingcode/sink`、`@codingcode/http`、`@codingcode/session` 等）聚合 `export type` |
+| `src/contracts.ts` | 六个分域客户端接口定义：`AgentRuntimeClient`、`SessionClient`、`ModelClient`、`SettingsClient`、`AutomationClient`、`TranscriptionClient` |
+| `src/protocol.ts` / `dto.ts` / `types.ts` | 从核心拥有者包（`@codingcode/sink`、`@codingcode/http`、`@codingcode/session`、`@codingcode/transcription` 等）聚合 `export type` |
 | `src/decode.ts` | 入站 SSE 帧信封与载荷的运行时结构校验解码器 |
 | `src/sse.ts` / `src/error.ts` | SSE 字节流解析器与统一 `ApiError` |
-| `src/http/` | 五个分域客户端的 `fetch` + SSE 具体实现 |
+| `src/http/` | 六个分域客户端的 `fetch` + SSE 具体实现 |
 | `test/` | 契约、SSE 解码与会话接口测试 |
 
 ---

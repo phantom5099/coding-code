@@ -13,8 +13,8 @@
 | `electron/main.ts`、`electron/core/`、`electron/ipc/` | Electron 主进程（Node） | 拉起核心后端并读取 `CODINGCODE_SERVER_READY:<port>`、窗口生命周期、原生对话框/文件系统/Git IPC 服务 |
 | `electron/preload.ts` | Preload 隔离桥 | 通过 `contextBridge` 向渲染进程暴露最小受控桌面能力 |
 | `shared/` | 主进程 + 渲染进程共享 | IPC 通道名与请求/响应类型（`ipc.ts`）、跨进程纯数据结构（`parts.ts`、`types.ts`） |
-| `src/agent/` | 渲染进程（React） | 会话工作台、模型与权限模式切换栏、流式消息与工具调用展示、审批确认与 `ask_user` 卡片、Diff 回滚视图、定时自动化面板 |
-| `src/settings/` | 渲染进程（React） | 全局与项目设置页：外观主题、Agent 执行参数、MCP、Hook、Skill 与长期记忆管理面板 |
+| `src/agent/` | 渲染进程（React） | 会话工作台、语音听写录入、模型与权限模式切换栏、流式消息与工具调用展示、审批确认与 `ask_user` 卡片、Diff 回滚视图、定时自动化面板 |
+| `src/settings/` | 渲染进程（React） | 全局与项目设置页：外观主题、Agent 执行参数、语音输入、MCP、Hook、Skill 与长期记忆管理面板 |
 | `src/stores/`、`src/hooks/`、`src/lib/`、`src/shared/`、`src/styles/` | 渲染进程（React） | Zustand 状态管理、自定义 Hook、前端纯工具、通用 UI 组件与全局样式 |
 | `test/` | Vitest（jsdom） | 桌面端状态与组件行为测试 |
 

@@ -71,6 +71,7 @@ export type {
   SessionSummary,
   StoredMediaPart,
   StoredPart,
+  TranscriptionDriver,
   UITurn,
   UITurnItem,
   UpdateAutomationInput,

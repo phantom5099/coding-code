@@ -32,6 +32,7 @@ export type {
   RunAutomationResult,
   SkillEntry,
   TranscriptionConfigView,
+  TranscriptionDriver,
   UpdateTranscriptionConfigInput,
   WireInputPart as InputPart,
 } from '@codingcode/http';
