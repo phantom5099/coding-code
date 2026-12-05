@@ -69,7 +69,7 @@
 - `turn.claim` 是否仍在任何落盘与检查点副作用之前执行？
 - 所有退出分支是否都经过幂等的 `settle` 收尾，不存在遗漏导致会话永久卡在 `running` 或 `wait_agent` 永久挂起？
 - `sink.attach` 是否严格早于 `turn.transition(start)`？
-- `subagent_result` 与 `send_message` 是否严格保持“先写目标转录盘、再 `mailbox.offer`”的顺序？`uuid` 幂等判重是否完好？
+- `subagent_result`、`send_message` 与 `job_settlement` 是否严格保持“先写目标转录盘、再 `mailbox.offer`”的顺序？`uuid` 幂等判重是否完好？
 
 #### C. 审批、沙箱与外部输入安全
 - 新增或调整工具时，`approval` 元数据、`DangerousOperation` 标记、`describeOperation` 的读写路径与网络目标声明是否准确？

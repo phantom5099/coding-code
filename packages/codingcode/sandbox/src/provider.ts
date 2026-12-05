@@ -15,7 +15,11 @@ export interface SandboxProvider {
 
 export const localSandboxProvider: SandboxProvider = {
   confine: (argv, policy) => {
-    if (policy.mode === 'danger-full-access' || policy.mode === 'unrestricted') {
+    if (
+      policy.enforcement === 'disabled' ||
+      policy.mode === 'danger-full-access' ||
+      policy.mode === 'unrestricted'
+    ) {
       return Effect.succeed({ argv: [...argv], enforcement: 'disabled', runner: 'none' });
     }
 

@@ -44,7 +44,10 @@ export const resumeAgentTool = defineTool<
         );
       }
 
-      const meta = readSessionMeta(transcriptPathOf(deriveChildLocator(parent, sessionId)));
+      const childCwd = subagents.resolveChildCwd?.(sessionId) ?? parent.cwd;
+      const meta = readSessionMeta(
+        transcriptPathOf(deriveChildLocator({ ...parent, cwd: childCwd }, sessionId))
+      );
       if (!meta || meta.parentSessionId !== parent.sessionId) {
         return yield* Effect.fail(
           new AgentError('INVALID_INPUT', `Unknown subagent: ${sessionId}`)

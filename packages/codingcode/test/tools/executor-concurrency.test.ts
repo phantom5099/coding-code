@@ -134,15 +134,22 @@ function runBatch(
 ): Promise<ToolResult[]> {
   const program = Effect.gen(function* () {
     const exec = yield* ToolExecutorService;
-    const catalog = yield* exec.prepare(mcpSpecs);
-    return yield* exec.executeBatch({
+    const catalog = yield* exec.prepare({ mcpTools: mcpSpecs });
+    const batchCtx = {
+      session: { cwd: ctx.projectPath, sessionId: ctx.sessionId ?? '', currentTurnId: 1 },
+      signal: ctx.signal,
+      permissionMode: 'unrestricted' as const,
+      model: ctx.model,
+    };
+    const prepared = yield* exec.prepareBatch({
       toolCalls: calls,
-      context: {
-        session: { cwd: ctx.projectPath, sessionId: ctx.sessionId ?? '', currentTurnId: 1 },
-        signal: ctx.signal,
-        model: ctx.model,
-      },
+      context: batchCtx,
       toolLookup: catalog.lookup,
+    });
+    if (prepared.denied.length > 0) return prepared.denied;
+    return yield* exec.executeBatch({
+      toolCalls: prepared.prepared,
+      context: batchCtx,
     });
   });
   return Effect.runPromise(
@@ -202,14 +209,18 @@ describe('executeBatch 保序波次调度', () => {
     expect(overlaps(i2, i3)).toBe(true);
   });
 
-  it('同文件两次 edit_file：区间不相交且两处编辑都生效（旧行为会静默丢一次）', async () => {
+  it('同文件两次 apply_patch：区间不相交且两处编辑都生效（旧行为会静默丢一次）', async () => {
     const file = join(dir, 'f.txt');
     await writeFile(file, 'AAA\nBBB\n');
 
     const results = await runBatch(
       [
-        tc('e1', 'edit_file', { path: 'f.txt', old_string: 'AAA', new_string: 'XXX' }),
-        tc('e2', 'edit_file', { path: 'f.txt', old_string: 'BBB', new_string: 'YYY' }),
+        tc('e1', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Update File: f.txt\n@@\n-AAA\n+XXX\n*** End Patch',
+        }),
+        tc('e2', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Update File: f.txt\n@@\n-BBB\n+YYY\n*** End Patch',
+        }),
       ],
       { projectPath: dir, model: 'test-model' },
       h
@@ -251,7 +262,9 @@ describe('executeBatch 保序波次调度', () => {
       const before = await runBatch(
         [
           tc('r', 'read_file', { path: 's.txt' }),
-          tc('w', 'write_file', { path: 's.txt', content: 'AFTER' }),
+          tc('w', 'apply_patch', {
+            patch: '*** Begin Patch\n*** Update File: s.txt\n@@\n-BEFORE\n+AFTER\n*** End Patch',
+          }),
         ],
         { projectPath: dir, model: 'test-model' },
         h
@@ -263,7 +276,9 @@ describe('executeBatch 保序波次调度', () => {
       h.clear();
       const after = await runBatch(
         [
-          tc('w', 'write_file', { path: 's.txt', content: 'AFTER' }),
+          tc('w', 'apply_patch', {
+            patch: '*** Begin Patch\n*** Update File: s.txt\n@@\n-BEFORE\n+AFTER\n*** End Patch',
+          }),
           tc('r', 'read_file', { path: 's.txt' }),
         ],
         { projectPath: dir, model: 'test-model' },
@@ -281,7 +296,9 @@ describe('executeBatch 保序波次调度', () => {
     const results = await runBatch(
       [
         tc('r1', 'read_file', { path: 't.txt' }),
-        tc('e1', 'edit_file', { path: 't.txt', old_string: 'OLD', new_string: 'NEW' }),
+        tc('e1', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Update File: t.txt\n@@\n-OLD\n+NEW\n*** End Patch',
+        }),
         tc('r2', 'read_file', { path: 't.txt' }),
       ],
       { projectPath: dir, model: 'test-model' },
@@ -344,11 +361,13 @@ describe('executeBatch 保序波次调度', () => {
     expect(h.todoStore.get('sid-1')?.[0]?.step).toBe('step one');
   });
 
-  it('[spawn_agent, write_file] 零重叠：并发安全的 spawn 自成一波，写入独占一波，先后由声明顺序决定', async () => {
+  it('[spawn_agent, apply_patch] 零重叠：并发安全的 spawn 自成一波，写入独占一波，先后由声明顺序决定', async () => {
     const results = await runBatch(
       [
         tc('d1', 'spawn_agent', { agentName: 'build', description: 'delegate', prompt: 'go' }),
-        tc('w1', 'write_file', { path: 'z.txt', content: 'z' }),
+        tc('w1', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Add File: z.txt\n+z\n*** End Patch',
+        }),
       ],
       { projectPath: dir, sessionId: 'sid-1', model: 'm' },
       h
@@ -356,7 +375,7 @@ describe('executeBatch 保序波次调度', () => {
 
     // spawn 只登记后台任务后立即返回，不等待子代理
     expect(okOutput(results[0])).toBe('spawned build (child-1)');
-    expect(okOutput(results[1])).toContain('File written');
+    expect(okOutput(results[1])).toContain('Success');
     const d1 = intervalFor(h, 'd1');
     const w1 = intervalFor(h, 'w1');
     expect(overlaps(d1, w1)).toBe(false);
@@ -365,7 +384,9 @@ describe('executeBatch 保序波次调度', () => {
     h.clear();
     const reversed = await runBatch(
       [
-        tc('w2', 'write_file', { path: 'z2.txt', content: 'z' }),
+        tc('w2', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Add File: z2.txt\n+z\n*** End Patch',
+        }),
         tc('d2', 'spawn_agent', { agentName: 'build', description: 'delegate', prompt: 'go' }),
       ],
       { projectPath: dir, sessionId: 'sid-1', model: 'm' },
@@ -383,7 +404,9 @@ describe('executeBatch 保序波次调度', () => {
     const results = await runBatch(
       [
         tc('r1', 'read_file', { path: 'a.txt' }),
-        tc('w1', 'write_file', { path: 'w.txt', content: 'x' }),
+        tc('w1', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Add File: w.txt\n+x\n*** End Patch',
+        }),
         tc('r2', 'read_file', { path: 'a.txt' }),
       ],
       { projectPath: dir, signal: controller.signal, model: 'test-model' },
@@ -405,7 +428,9 @@ describe('executeBatch 保序波次调度', () => {
     const results = await runBatch(
       [
         tc('r1', 'read_file', { path: 'a.txt' }),
-        tc('w1', 'write_file', { path: 'w.txt', content: 'x' }),
+        tc('w1', 'apply_patch', {
+          patch: '*** Begin Patch\n*** Add File: w.txt\n+x\n*** End Patch',
+        }),
         tc('r2', 'read_file', { path: 'a.txt' }),
       ],
       { projectPath: dir, signal: controller.signal, model: 'test-model' },
@@ -418,23 +443,41 @@ describe('executeBatch 保序波次调度', () => {
 
   it('内置工具的 concurrencySafe 与分类表逐项一致，且无未覆盖工具', () => {
     const expected: Record<string, boolean> = {
+      tool_search: true,
+      manage_mcp: false,
+      list_mcp_resources: true,
+      read_mcp_resource: true,
       read_file: true,
+      list_dir: true,
+      view_image: true,
+      apply_patch: false,
       search_code: true,
       search_files: true,
+      execute_command: false,
+      job_output: true,
+      job_list: true,
+      job_kill: false,
       fetch_url: true,
       web_search: true,
+      browser_navigate: false,
+      browser_snapshot: false,
+      browser_act: false,
+      browser_screenshot: false,
+      execute_script: true,
       todo_write: true,
       todo_read: true,
       ask_user: true,
       spawn_agent: true,
+      spawn_agents_batch: true,
       wait_agent: true,
       resume_agent: true,
       send_message: true,
       list_agents: true,
       interrupt_agent: false,
-      write_file: false,
-      edit_file: false,
-      execute_command: false,
+      use_skill: true,
+      memory_read: true,
+      memory_write: false,
+      workspace_diff: true,
     };
 
     const { lookup } = createToolCatalog(ALL_BUILTIN_TOOLS);

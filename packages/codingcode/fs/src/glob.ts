@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
@@ -9,8 +10,14 @@ import { DEFAULT_IGNORE_GLOBS, runRipgrep } from './rg.js';
 export const globTool = defineTool({
   name: 'search_files',
   concurrencySafe: true,
+  compactable: true,
+  approval: { action: 'file' },
+  describeOperation: (args) => ({
+    action: 'file',
+    workspace: { paths: [args.path || '.'], write: false },
+  }),
   description:
-    'Find files matching a glob pattern inside the project workspace. Respects .gitignore and excludes node_modules/dist/.git.',
+    'Find files matching a glob pattern sorted by most recently modified first. Respects .gitignore and excludes node_modules/dist/.git.',
   parameters: z.object({
     pattern: z.string().describe('Glob pattern to match files, e.g. "**/*.ts", "src/**/*.tsx"'),
     path: z
@@ -33,13 +40,27 @@ export const globTool = defineTool({
         );
       }
       const base = ctx.session.cwd;
-      const basePath = yield* Effect.tryPromise({
-        try: () => resolveFileTarget(ctx.sandboxPolicy!, { path, operation: 'read' }),
-        catch: (error) =>
-          error instanceof AgentError
-            ? error
-            : AgentError.toolExecutionFailed('search_files', error),
-      });
+      const basePathResult = yield* Effect.either(
+        Effect.tryPromise({
+          try: () => resolveFileTarget(ctx.sandboxPolicy!, { path, operation: 'read' }),
+          catch: (error) =>
+            error instanceof AgentError
+              ? error
+              : AgentError.toolExecutionFailed('search_files', error),
+        })
+      );
+      if (basePathResult._tag === 'Left') {
+        const err = basePathResult.left;
+        if (
+          err.code === 'SANDBOX_PATH_DENIED' ||
+          err.code === 'SANDBOX_POLICY_DENIED' ||
+          err.code === 'TOOL_NOT_ALLOWED'
+        ) {
+          return yield* Effect.fail(err);
+        }
+        return `No files matching "${pattern}" in ${path}`;
+      }
+      const basePath = basePathResult.right;
 
       const normalizedPattern = pattern.replace(/\\/g, '/');
       const rgGlob =
@@ -47,9 +68,10 @@ export const globTool = defineTool({
           ? normalizedPattern
           : `/${normalizedPattern}`;
       const candidates: string[] = [];
-      const limit = max_results + 1;
+      const scanCap = Math.min(2000, Math.max(max_results * 4, max_results + 1));
       const rgArgs = [
         '--files',
+        '--sortr=modified',
         '--color=never',
         '--no-config',
         '--glob',
@@ -66,7 +88,7 @@ export const globTool = defineTool({
               signal: ctx.signal,
               onLine: (line) => {
                 candidates.push(resolve(basePath, line));
-                return candidates.length < limit;
+                return candidates.length < scanCap;
               },
             }),
           catch: (e) =>
@@ -82,17 +104,21 @@ export const globTool = defineTool({
 
       const safeFiles = yield* Effect.tryPromise({
         try: async () => {
-          const checked: string[] = [];
+          const checked: Array<{ readonly path: string; readonly mtimeMs: number }> = [];
           for (const file of candidates) {
             try {
-              checked.push(
-                await resolveFileTarget(ctx.sandboxPolicy!, { path: file, operation: 'read' })
-              );
+              const resolved = await resolveFileTarget(ctx.sandboxPolicy!, {
+                path: file,
+                operation: 'read',
+              });
+              const st = await stat(resolved).catch(() => null);
+              checked.push({ path: resolved, mtimeMs: st?.mtimeMs ?? 0 });
             } catch {
               // Ignore symlink targets escaping sandbox roots.
             }
           }
-          return checked;
+          checked.sort((a, b) => b.mtimeMs - a.mtimeMs);
+          return checked.map((c) => c.path);
         },
         catch: (e) => AgentError.toolExecutionFailed('search_files', e),
       });

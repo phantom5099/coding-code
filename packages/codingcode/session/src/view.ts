@@ -88,7 +88,12 @@ export function sessionEventsToTurns(events: SessionEvent[]): UITurn[] {
   for (const event of events) {
     if (event.type === 'session_meta') continue;
     if (event.type === 'compact' || event.type === 'rollback') continue;
-    if (event.type === 'subagent_result' || event.type === 'subagent_message') continue;
+    if (
+      event.type === 'subagent_result' ||
+      event.type === 'subagent_message' ||
+      event.type === 'job_settlement'
+    )
+      continue;
 
     if (event.type === 'summary') {
       let turn = turnsMap.get(event.endTurnId);

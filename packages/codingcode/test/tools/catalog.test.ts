@@ -14,7 +14,7 @@ describe('createToolCatalog', () => {
 
   it('lookup resolves registered tools by name only', () => {
     const { lookup } = createToolCatalog(ALL_BUILTIN_TOOLS);
-    expect(lookup('write_file')?.name).toBe('write_file');
+    expect(lookup('apply_patch')?.name).toBe('apply_patch');
     expect(lookup('unknown_tool')).toBeUndefined();
   });
 
@@ -96,5 +96,64 @@ describe('createToolCatalog', () => {
       ) as Effect.Effect<string, never>
     );
     expect(out).toBe('called:1');
+  });
+
+  it('allows non-readOnlyHint MCP tools in workspace-write sandbox and blocks them only in read-only sandbox', async () => {
+    const writeSpec: McpToolSpec = {
+      server: 'srv',
+      name: 'mutate',
+      description: 'mutates remote state',
+      inputSchema: {},
+      readOnlyHint: false,
+      execute: () => Effect.succeed('mutated'),
+    };
+    const readSpec: McpToolSpec = {
+      server: 'srv',
+      name: 'query',
+      description: 'reads remote state',
+      inputSchema: {},
+      readOnlyHint: true,
+      execute: () => Effect.succeed('queried'),
+    };
+    const { lookup } = createToolCatalog(ALL_BUILTIN_TOOLS, [writeSpec, readSpec]);
+    const writeTool = lookup('srv:mutate')!;
+    const readTool = lookup('srv:query')!;
+
+    expect(writeTool.describeOperation({}).requiresConfirmation).toBe(true);
+    expect(readTool.describeOperation({}).requiresConfirmation).toBe(false);
+
+    const basePolicy = {
+      workspaceRoot: process.cwd(),
+      additionalWritableRoots: [],
+      network: { mode: 'none' as const, hosts: [], ports: [] },
+      sessionId: 'test-session',
+      enforcement: 'required' as const,
+      fingerprint: 'test',
+    };
+
+    const wsWriteOut = await Effect.runPromise(
+      writeTool.execute(
+        {},
+        { model: 'test-model', sandboxPolicy: { ...basePolicy, mode: 'workspace-write' } }
+      ) as Effect.Effect<string, never>
+    );
+    expect(wsWriteOut).toBe('mutated');
+
+    await expect(
+      Effect.runPromise(
+        writeTool.execute(
+          {},
+          { model: 'test-model', sandboxPolicy: { ...basePolicy, mode: 'read-only' } }
+        ) as Effect.Effect<string, never>
+      )
+    ).rejects.toThrow(/SANDBOX_POLICY_DENIED/);
+
+    const roReadOut = await Effect.runPromise(
+      readTool.execute(
+        {},
+        { model: 'test-model', sandboxPolicy: { ...basePolicy, mode: 'read-only' } }
+      ) as Effect.Effect<string, never>
+    );
+    expect(roReadOut).toBe('queried');
   });
 });

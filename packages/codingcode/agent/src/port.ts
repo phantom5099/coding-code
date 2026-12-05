@@ -19,6 +19,7 @@ export interface RunTurnOptions {
   readonly lineage?: SessionLineage;
   readonly subagent?: SubagentMeta;
   readonly skills?: readonly SkillRef[];
+  readonly allowedTools?: ReadonlySet<string>;
   /** steer 路径下由前端提供，作为 `PendingUserInput.id` 原样透传 */
   readonly inputId?: string;
 }

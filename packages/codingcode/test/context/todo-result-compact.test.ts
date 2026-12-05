@@ -13,7 +13,7 @@ const LONG_TODO_OUTPUT =
   'Current todo list (5 items):\n1. [pending] first\n2. [pending] second\n3. [pending] third\n4. [pending] fourth\n5. [pending] fifth';
 
 function toolResult(turnId: number, toolName: string, id: string, output: string) {
-  return { type: 'tool_result', turnId, toolName, toolCallId: id, output };
+  return { type: 'tool_result', turnId, toolName, toolCallId: id, output, compactable: true };
 }
 
 function toolMessages(messages: Message[]): Message[] {

@@ -228,6 +228,13 @@ describe('ask_user 等待-回流与 output 格式', () => {
           options: ['红色', '蓝色'],
         },
       },
+      {
+        family: 'event',
+        event: {
+          type: 'ask_user_answered',
+          id: 'tc-1',
+        },
+      },
     ]);
   });
 

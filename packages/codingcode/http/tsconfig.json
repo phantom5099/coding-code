@@ -25,6 +25,9 @@
     { "path": "../infra" },
     { "path": "../transcription" },
     { "path": "../agent" },
+    { "path": "../browser" },
+    { "path": "../fs" },
+    { "path": "../jobs" },
     { "path": "../scheduler" },
     { "path": "../subagent" }
   ]

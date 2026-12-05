@@ -34,24 +34,24 @@ describe('buildToolSummaryTitle', () => {
     expect(result.isError).toBe(false);
   });
 
-  it('returns "写入文件 {path}" for write_file', () => {
-    const call = makeToolCall('write_file', 'approved');
-    const result = makeToolResult('write_file', {
+  it('returns "应用补丁 {path}" for apply_patch with filePath on result', () => {
+    const call = makeToolCall('apply_patch', 'approved');
+    const result = makeToolResult('apply_patch', {
       filePath: 'foo.ts',
       insertions: 5,
       deletions: 0,
     });
     const title = buildToolSummaryTitle(call, result);
-    expect(title.title).toBe('写入文件 foo.ts');
+    expect(title.title).toBe('应用补丁 foo.ts');
     expect(title.isRejected).toBe(false);
     expect(title.isError).toBe(false);
   });
 
-  it('returns "编辑文件 {path}" for edit_file', () => {
-    const call = makeToolCall('edit_file', 'approved');
-    const result = makeToolResult('edit_file', { filePath: 'bar.ts', insertions: 3, deletions: 2 });
+  it('returns "应用补丁" for apply_patch without filePath or patch header', () => {
+    const call = makeToolCall('apply_patch', 'approved');
+    const result = makeToolResult('apply_patch', { insertions: 3, deletions: 2 });
     const title = buildToolSummaryTitle(call, result);
-    expect(title.title).toBe('编辑文件 bar.ts');
+    expect(title.title).toBe('应用补丁');
   });
 
   it('returns command title for shell with command in args', () => {
@@ -87,23 +87,29 @@ describe('buildToolSummaryTitle', () => {
     expect(title.isError).toBe(true);
   });
 
-  it('extracts path from args.path for write_file without toolResult', () => {
-    const call = makeToolCall('write_file', 'approved', { path: 'src/foo.ts' });
+  it('extracts path from Add File header in args.patch without toolResult', () => {
+    const call = makeToolCall('apply_patch', 'approved', {
+      patch: '*** Begin Patch\n*** Add File: src/foo.ts\n+hello\n*** End Patch',
+    });
     const title = buildToolSummaryTitle(call);
-    expect(title.title).toBe('写入文件 src/foo.ts');
+    expect(title.title).toBe('应用补丁 src/foo.ts');
   });
 
-  it('extracts path from args.file_path for edit_file without toolResult', () => {
-    const call = makeToolCall('edit_file', 'approved', { file_path: 'src/bar.ts' });
+  it('extracts path from Update File header in args.patch without toolResult', () => {
+    const call = makeToolCall('apply_patch', 'approved', {
+      patch: '*** Begin Patch\n*** Update File: src/bar.ts\n@@\n-a\n+b\n*** End Patch',
+    });
     const title = buildToolSummaryTitle(call);
-    expect(title.title).toBe('编辑文件 src/bar.ts');
+    expect(title.title).toBe('应用补丁 src/bar.ts');
   });
 
-  it('prefers toolResult.filePath over args.path', () => {
-    const call = makeToolCall('write_file', 'approved', { path: 'args.ts' });
-    const result = makeToolResult('write_file', { filePath: 'result.ts' });
+  it('prefers toolResult.filePath over args.patch path', () => {
+    const call = makeToolCall('apply_patch', 'approved', {
+      patch: '*** Begin Patch\n*** Update File: args.ts\n@@\n-a\n+b\n*** End Patch',
+    });
+    const result = makeToolResult('apply_patch', { filePath: 'result.ts' });
     const title = buildToolSummaryTitle(call, result);
-    expect(title.title).toBe('写入文件 result.ts');
+    expect(title.title).toBe('应用补丁 result.ts');
   });
 
   it('returns "读取文件 {path}" for read_file with path arg', () => {

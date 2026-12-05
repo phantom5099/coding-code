@@ -10,6 +10,8 @@ const FETCH_TIMEOUT_MS = 20_000;
 export const webFetchTool = defineTool({
   name: 'fetch_url',
   concurrencySafe: true,
+  compactable: true,
+  includeInMemory: true,
   approval: { action: 'network', requiresConfirmation: true },
   describeOperation: (args) => {
     try {
@@ -34,16 +36,17 @@ export const webFetchTool = defineTool({
       return { action: 'network', requiresConfirmation: true, dangerous: ['network_unrestricted'] };
     }
   },
-  description: 'Fetch content from a URL and return its text or Markdown. Supports HTTP(S) GET only.',
+  description:
+    'Fetch an HTTP(S) URL and extract clean Markdown from HTML (via Readability + Turndown) or return plain text/JSON.',
   parameters: z.object({
-    url: z.string().url().describe('The URL to fetch (must be a valid absolute URL)'),
+    url: z.string().url().describe('The URL to fetch (must be a valid absolute http/https URL)'),
     max_length: z
       .number()
       .int()
       .min(1)
       .max(500_000)
-      .default(100_000)
-      .describe('Maximum characters to return (default 100k, max 500k)'),
+      .default(50_000)
+      .describe('Maximum characters to return (default 50k, max 500k)'),
   }),
   execute: ({ url, max_length }, ctx) =>
     Effect.gen(function* () {

@@ -21,6 +21,8 @@ export interface TurnRegistryShape {
   submit(sessionId: string, input: PendingUserInput): Effect.Effect<SubmitOutcome>;
   /** 取走全部待投递输入 */
   drain(sessionId: string): Effect.Effect<ReadonlyArray<PendingUserInput>>;
+  /** 等待当前活跃回合收到用户 steer 插话；无活跃回合时挂起 */
+  waitForSteer(sessionId: string): Effect.Effect<void>;
 
   /** 等终态；未知 id → undefined，超时 → 'timeout' */
   wait(sessionId: string, timeoutMs: number): Effect.Effect<WaitOutcome | undefined>;

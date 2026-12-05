@@ -43,10 +43,12 @@ function resolveEnvVars<T>(value: T): T {
   return value;
 }
 
+export function readRawMcpConfig(scope: ConfigScope): McpServerConfig[] {
+  return readNamedList<RawMcpServerConfig>(targetFor(scope)) as McpServerConfig[];
+}
+
 export function loadMcpConfig(scope: ConfigScope): McpServerConfig[] {
-  return readNamedList<RawMcpServerConfig>(targetFor(scope)).map(
-    (s) => resolveEnvVars(s) as McpServerConfig
-  );
+  return readRawMcpConfig(scope).map((s) => resolveEnvVars(s));
 }
 
 export function writeMcpConfig(scope: ConfigScope, servers: readonly McpServerConfig[]): void {
@@ -55,9 +57,9 @@ export function writeMcpConfig(scope: ConfigScope, servers: readonly McpServerCo
 
 export function resolveMcpConfig(projectRoot: string): McpServerConfig[] {
   return mergeNamed(
-    loadMcpConfig(GLOBAL_CONFIG_SCOPE),
-    loadMcpConfig(projectConfigScope(projectRoot))
-  );
+    readRawMcpConfig(GLOBAL_CONFIG_SCOPE),
+    readRawMcpConfig(projectConfigScope(projectRoot))
+  ).map((s) => resolveEnvVars(s));
 }
 
 export function setMcpServerEnabledConfig(cmd: {

@@ -97,12 +97,13 @@ process.stdin.on('end', () => {
 
 ## 2. 技能系统（Skills）
 
-技能是包含 `SKILL.md` 的文件夹，采用**目录发现仅扫元数据、显式选用时才注入正文**的设计，默认不挤占无关会话的上下文窗口。
+技能是包含 `SKILL.md` 的说明包，采用**目录发现仅暴露名称与简介摘要、按需选用时才加载完整正文**的设计，避免无关长文档常驻占用上下文窗口。
 
-### 2.1 发现目录
+### 2.1 技能来源与优先级
 
-| 级别 | 路径 | 说明 |
+| 级别 | 路径 / 标识 | 说明 |
 |---|---|---|
+| 内置技能 | `builtin:automation` 等内置条目 | 随核心引擎内置发布（如指导管理 `~/.codingcode/automations.yaml` 的 `automation` 技能）；若用户定义了同名技能则自动让位给用户版本 |
 | 全局技能 | `~/.codingcode/skills/<skill-dir>/SKILL.md` | 所有项目可用 |
 | 项目技能 | `<project>/.codingcode/skills/<skill-dir>/SKILL.md` | 仅当前项目可用 |
 
@@ -125,6 +126,9 @@ description: 修改后端 HTTP 路由或 DTO 时核对 SDK 与桌面端契约同
 3. 运行 `pnpm run typecheck` 与 `pnpm vitest run packages/sdk`。
 ```
 
-扫描技能目录时，系统只解析顶部 YAML front matter（`name`、`description` 与 `SKILL.md` 绝对路径）供桌面端与 SDK 选择展示，不会默认塞入普通对话的系统提示词。当用户在桌面端显式附带某项技能、或通过 SDK `submitInput` 的 `options.skills` 传入技能引用时，服务端读取对应 `SKILL.md` 的完整正文与路径，组装为 `<skill>` 系统事件写入当前会话，Agent 可再根据其中的 `<path>` 按需调用 `read_file` 读取同目录下的附属文件或脚本。
+### 2.3 两种装载路径
 
-也可通过 HTTP `GET /api/settings/skills?cwd=<project>` 或 SDK `clients.settings.listSkills({ cwd })` 查询可用技能列表。
+1. **模型按需调用 `use_skill`**：扫描技能目录时只解析 `name` 与单行 `description` 摘要写入环境提示块；当任务命中某项技能领域时，模型主动调用 `use_skill({ name })` 获取对应 `SKILL.md` 的完整正文与资源目录路径，随后可再用 `read_file` 读取同目录下的附属参考文件。
+2. **用户 / SDK 显式附带**：当用户在桌面端显式勾选某项技能，或通过 SDK `submitInput` 的 `options.skills` 传入技能引用时，服务端直接读取 `SKILL.md` 全文组装为 `<skill>` 系统事件写入当前会话。
+
+也可通过 HTTP `GET /api/settings/skills?cwd=<project>` 或 SDK `clients.settings.listSkills({ cwd })` 查询当前工作区可用技能列表（含内置、全局与项目级技能）。

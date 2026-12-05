@@ -3,12 +3,79 @@ import {
   type AssistantContent,
   type LanguageModelUsage,
   type ModelMessage,
+  type ToolResultPart,
   type ToolSet,
   type UserContent,
 } from 'ai';
-import { textOf, type ResolvedMessage, type TokenUsage, type ToolDescription } from '../types.js';
+import {
+  mediaKindOf,
+  textOf,
+  type ResolvedContentPart,
+  type ResolvedMessage,
+  type TokenUsage,
+  type ToolDescription,
+} from '../types.js';
 
-export function convertMessages(messages: ResolvedMessage[]): ModelMessage[] {
+export interface ConvertMessagesOptions {
+  readonly vision?: boolean;
+}
+
+function extractBase64(dataUrl: string): string {
+  const comma = dataUrl.indexOf(',');
+  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+}
+
+function buildToolOutput(
+  content: readonly ResolvedContentPart[],
+  status: 'ok' | 'error' | 'denied' | undefined,
+  vision: boolean
+): ToolResultPart['output'] {
+  if (status === 'denied') {
+    return { type: 'execution-denied', reason: textOf(content) };
+  }
+  if (status === 'error') {
+    return { type: 'error-text', value: textOf(content) };
+  }
+
+  const hasMedia = content.some((p) => p.type === 'media');
+  if (!hasMedia) {
+    return { type: 'text', value: textOf(content) };
+  }
+
+  if (!vision) {
+    const degraded = content
+      .map((p) =>
+        p.type === 'text'
+          ? p.text
+          : `[media (${p.mimeType}${p.filename ? `, ${p.filename}` : ''}) omitted: active model does not support vision]`
+      )
+      .join('\n');
+    return { type: 'text', value: degraded };
+  }
+
+  return {
+    type: 'content',
+    value: content.map((p) => {
+      if (p.type === 'text') return { type: 'text' as const, text: p.text };
+      const data = extractBase64(p.dataUrl);
+      if (mediaKindOf(p.mimeType) === 'image') {
+        return { type: 'image-data' as const, data, mediaType: p.mimeType };
+      }
+      return {
+        type: 'file-data' as const,
+        data,
+        mediaType: p.mimeType,
+        ...(p.filename ? { filename: p.filename } : {}),
+      };
+    }),
+  };
+}
+
+export function convertMessages(
+  messages: ResolvedMessage[],
+  opts?: ConvertMessagesOptions
+): ModelMessage[] {
+  const vision = opts?.vision ?? true;
   return messages.map((m): ModelMessage => {
     switch (m.role) {
       case 'assistant': {
@@ -41,7 +108,7 @@ export function convertMessages(messages: ResolvedMessage[]): ModelMessage[] {
                 type: 'tool-result',
                 toolCallId: m.tool_call_id,
                 toolName: m.tool_name || '',
-                output: { type: 'text', value: textOf(m.content) },
+                output: buildToolOutput(m.content, m.status, vision),
               },
             ],
           };
@@ -76,6 +143,7 @@ export function convertTools(tools?: readonly ToolDescription[]): ToolSet | unde
     result[t.name] = {
       description: t.description,
       inputSchema: jsonSchema(t.parameters),
+      ...(t.strict !== undefined ? { strict: t.strict } : {}),
     };
   }
   return result;

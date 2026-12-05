@@ -3,6 +3,8 @@ import type { ApprovalAction, PermissionMode } from '@codingcode/util';
 export interface ToolApprovalMetadata {
   readonly action: ApprovalAction;
   readonly requiresConfirmation?: boolean;
+  readonly requireEscalated?: boolean;
+  readonly justification?: string;
   readonly dangerous?: readonly DangerousOperation[];
   readonly network?: { readonly hosts: readonly string[]; readonly ports: readonly number[] };
   readonly workspace?: { readonly paths: readonly string[]; readonly write: boolean };
@@ -54,6 +56,7 @@ export interface SandboxPolicy {
   readonly mode: SandboxMode;
   readonly workspaceRoot: string;
   readonly additionalWritableRoots: readonly string[];
+  readonly additionalReadableRoots?: readonly string[];
   readonly network: SandboxNetworkPolicy;
   readonly sessionId: string;
   readonly enforcement: SandboxEnforcement;
@@ -64,6 +67,8 @@ export interface SandboxPolicy {
 export interface SandboxConfig {
   readonly mode?: SandboxMode;
   readonly policy?: SandboxPolicy;
+  readonly additionalReadableRoots?: readonly string[];
+  readonly additionalWritableRoots?: readonly string[];
 }
 
 export interface SandboxPolicyContext {
@@ -73,6 +78,7 @@ export interface SandboxPolicyContext {
   readonly requestedMode?: SandboxMode;
   readonly operation?: ToolApprovalMetadata;
   readonly parentPolicy?: SandboxPolicy;
+  readonly additionalReadableRoots?: readonly string[];
   readonly additionalWritableRoots?: readonly string[];
   readonly call?: SandboxCallRef;
 }
@@ -84,6 +90,7 @@ export interface SandboxEscalationRequest {
   readonly workspaceRoot: string;
   readonly call: SandboxCallRef;
   readonly justification: string;
+  readonly additionalReadableRoots?: readonly string[];
   readonly additionalWritableRoots?: readonly string[];
 }
 

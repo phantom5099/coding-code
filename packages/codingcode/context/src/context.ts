@@ -31,19 +31,6 @@ import {
 } from './port.js';
 import { TurnRegistryService } from '@codingcode/turn';
 
-const COMPACTABLE_TOOLS = new Set([
-  'read_file',
-  'execute_command',
-  'search_code',
-  'search_files',
-  'web_search',
-  'fetch_url',
-  'write_file',
-  'edit_file',
-  'todo_write',
-  'todo_read',
-]);
-
 const MICRO_COMPACT_THRESHOLD = 0.25;
 const MICRO_COMPACT_MIN_CHARS = 120;
 const COMPACTION_THRESHOLD = 0.85;
@@ -142,20 +129,23 @@ export function buildContextMessages(
         break;
       }
       case 'tool_result': {
-        let output = event.output;
-        if (
+        const shouldCompact =
           compactedTurnIds?.has(event.turnId) &&
-          COMPACTABLE_TOOLS.has(event.toolName.toLowerCase()) &&
-          event.output.length > MICRO_COMPACT_MIN_CHARS
-        ) {
-          output = `[Earlier: used ${event.toolName}]`;
-        }
+          event.compactable === true &&
+          (event.output.length > MICRO_COMPACT_MIN_CHARS ||
+            Boolean(event.parts?.some((p) => p.type === 'media')));
+        const content = shouldCompact
+          ? [textPart(`[Earlier: used ${event.toolName}]`)]
+          : event.parts && event.parts.length > 0
+            ? event.parts
+            : [textPart(event.output)];
         resolvedIds.add(event.toolCallId);
         messages.push({
           role: 'tool',
-          content: [textPart(output)],
+          content,
           tool_call_id: event.toolCallId,
           tool_name: event.toolName,
+          ...(event.status ? { status: event.status } : {}),
         });
         break;
       }
@@ -168,6 +158,7 @@ export function buildContextMessages(
         break;
       case 'subagent_result':
       case 'subagent_message':
+      case 'job_settlement':
         messages.push({ role: 'user', content: [textPart(event.content)] });
         break;
     }
@@ -275,8 +266,13 @@ export const ContextLayer = Layer.effect(
           if (ev.type !== 'tool_result') continue;
           if (ev.turnId >= buf.ref.currentTurnId - 1) continue;
           if (buf.compactedTurnIds.has(ev.turnId)) continue;
-          if (!COMPACTABLE_TOOLS.has(ev.toolName.toLowerCase())) continue;
-          if (ev.output.length <= MICRO_COMPACT_MIN_CHARS) continue;
+          if (ev.compactable !== true) continue;
+          if (
+            ev.output.length <= MICRO_COMPACT_MIN_CHARS &&
+            !ev.parts?.some((p) => p.type === 'media')
+          ) {
+            continue;
+          }
           oldResults.push(ev);
         }
 

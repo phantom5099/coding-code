@@ -1,6 +1,16 @@
 import type { Effect } from 'effect';
 import type { AgentError, TextPart } from '@codingcode/util';
-export { mediaKindOf, textOf, textPart, type MediaKind, type TextPart } from '@codingcode/util';
+export {
+  mediaKindOf,
+  normalizeToolReturn,
+  textOf,
+  textPart,
+  type IncomingMedia,
+  type IncomingPart,
+  type MediaKind,
+  type TextPart,
+  type ToolReturnValue,
+} from '@codingcode/util';
 
 export interface TokenUsage {
   prompt: number;
@@ -41,16 +51,6 @@ export type ContentPart = TextPart | MediaPart;
 /** 出网内容块：媒体字节已在装配层内联 */
 export type ResolvedContentPart = TextPart | ResolvedMediaPart;
 
-/** 入口形态：媒体携带原始字节。只出现在请求边界与 agent 入参，落盘即消失 */
-export interface IncomingMedia {
-  type: 'media';
-  bytes: Uint8Array;
-  filename?: string;
-  declaredMimeType?: string;
-}
-
-export type IncomingPart = TextPart | IncomingMedia;
-
 export type SystemMessage<P = ContentPart> = {
   role: 'system';
   content: P[];
@@ -77,6 +77,7 @@ export type ToolMessage<P = ContentPart> = {
   content: P[];
   tool_call_id?: string;
   tool_name?: string;
+  status?: 'ok' | 'error' | 'denied';
   name?: string;
 };
 
@@ -98,6 +99,7 @@ export interface ToolDescription {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  strict?: boolean;
 }
 
 export interface LLMRequest {

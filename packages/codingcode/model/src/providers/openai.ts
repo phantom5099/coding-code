@@ -42,7 +42,7 @@ export class OpenAIProvider implements LLMClient {
         const result = await generateText({
           model: this.model,
           system: req.system,
-          messages: convertMessages(req.messages),
+          messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
           tools: convertTools(req.tools),
           providerOptions: reasoningOptions(req, this.entry),
           stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,
@@ -93,7 +93,7 @@ export class OpenAIProvider implements LLMClient {
     const result = streamText({
       model: this.model,
       system: req.system,
-      messages: convertMessages(req.messages),
+      messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
       tools: convertTools(req.tools),
       providerOptions: reasoningOptions(req, this.entry),
       stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,

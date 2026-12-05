@@ -6,5 +6,5 @@
     "rootDir": "./src"
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../util" }, { "path": "../infra" }, { "path": "../model" }, { "path": "../session" }]
+  "references": [{ "path": "../util" }, { "path": "../infra" }, { "path": "../model" }, { "path": "../session" }, { "path": "../tool" }]
 }

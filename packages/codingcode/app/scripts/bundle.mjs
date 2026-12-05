@@ -18,7 +18,7 @@ await build({
   format: 'cjs',
   target: 'node20',
   outfile: resolve(root, 'dist/cli.bundle.cjs'),
-  external: ['pino-pretty', ...EXTERNAL_RUNTIME_PACKAGES],
+  external: ['pino-pretty', 'playwright-core', ...EXTERNAL_RUNTIME_PACKAGES],
   splitting: false,
   sourcemap: true,
   minify: false,

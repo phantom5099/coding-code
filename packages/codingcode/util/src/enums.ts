@@ -16,6 +16,13 @@ export function isPermissionMode(value: unknown): value is PermissionMode {
 
 export type ApprovalAction = 'file' | 'exec' | 'network' | 'mcp' | 'subagent' | 'sandbox' | 'other';
 
+export type TodoStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface TodoItem {
+  step: string;
+  status: TodoStatus;
+}
+
 export type ConfigSource = 'global' | 'project';
 
 export type ConfigScope =

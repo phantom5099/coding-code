@@ -38,10 +38,14 @@ function runProbe(ctx: ToolBatchContext): Promise<void> {
   const program = Effect.gen(function* () {
     const exec = yield* ToolExecutorService;
     const catalog = yield* exec.prepare();
-    yield* exec.executeBatch({
+    const prepared = yield* exec.prepareBatch({
       toolCalls: [{ id: 'c1', name: PROBE, arguments: {} }],
       context: ctx,
       toolLookup: catalog.lookup,
+    });
+    yield* exec.executeBatch({
+      toolCalls: prepared.prepared,
+      context: ctx,
     });
   });
   // prepare 的 catalog 只依赖 HookService 与 ToolRegistryService，其余服务与探针无关

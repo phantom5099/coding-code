@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
-import { editFileTool } from '@codingcode/fs';
+import { applyPatchTool } from '@codingcode/fs';
 import { writeFile, readFile, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -19,6 +19,10 @@ line three
 line two
 line four`;
 
+function makeUpdatePatch(hunkBody: string): string {
+  return `*** Begin Patch\n*** Update File: ${testFile}\n@@\n${hunkBody}\n*** End Patch`;
+}
+
 beforeEach(async () => {
   await writeFile(testFile, initialContent);
 });
@@ -27,16 +31,12 @@ afterEach(async () => {
   await rm(testFile, { force: true });
 });
 
-describe('editFileTool', () => {
+describe('applyPatchTool', () => {
   it('should replace a unique string', async () => {
     const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'line three',
-        new_string: 'line THREE',
-      }, ctx) as any
+      applyPatchTool.execute({ patch: makeUpdatePatch('-line three\n+line THREE') }, ctx)
     );
-    expect(result).toContain('1 replacement made');
+    expect(result).toContain('Success');
     const content = await readFile(testFile, 'utf-8');
     expect(content).toContain('line THREE');
     expect(content).not.toContain('line three');
@@ -44,67 +44,46 @@ describe('editFileTool', () => {
 
   it('should replace content at the beginning', async () => {
     const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'line one',
-        new_string: 'LINE ONE',
-      }, ctx) as any
+      applyPatchTool.execute({ patch: makeUpdatePatch('-line one\n+LINE ONE') }, ctx)
     );
-    expect(result).toContain('1 replacement made');
+    expect(result).toContain('Success');
     const content = await readFile(testFile, 'utf-8');
     expect(content).toContain('LINE ONE');
   });
 
   it('should replace content at the end', async () => {
     const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'line four',
-        new_string: 'LINE FOUR',
-      }, ctx) as any
+      applyPatchTool.execute({ patch: makeUpdatePatch('-line four\n+LINE FOUR') }, ctx)
     );
-    expect(result).toContain('1 replacement made');
+    expect(result).toContain('Success');
     const content = await readFile(testFile, 'utf-8');
     expect(content).toContain('LINE FOUR');
   });
 
-  it('should reject when old_string appears multiple times', async () => {
-    const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'line two',
-        new_string: 'LINE TWO',
-      }, ctx) as any
+  it('should reject when target lines match multiple locations without context', async () => {
+    const exit = await Effect.runPromiseExit(
+      applyPatchTool.execute({ patch: makeUpdatePatch('-line two\n+LINE TWO') }, ctx)
     );
-    expect(result).toContain('Error');
-    expect(result).toContain('appears 2 times');
+    expect(exit._tag).toBe('Failure');
   });
 
-  it('should reject when old_string is not found', async () => {
-    const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'nonexistent text',
-        new_string: 'replacement',
-      }, ctx)
+  it('should reject when target lines are not found', async () => {
+    const exit = await Effect.runPromiseExit(
+      applyPatchTool.execute({ patch: makeUpdatePatch('-nonexistent text\n+replacement') }, ctx)
     );
-    expect(result).toContain('Error');
-    expect(result).toContain('not found');
+    expect(exit._tag).toBe('Failure');
   });
 
   it('should make unique by including surrounding context', async () => {
-    // "line one\nline two" is unique even though "line two" appears twice
     const result = await Effect.runPromise(
-      editFileTool.execute({
-        path: testFile,
-        old_string: 'line one\nline two',
-        new_string: 'LINE ONE\nLINE TWO',
-      }, ctx)
+      applyPatchTool.execute(
+        { patch: makeUpdatePatch(' line one\n-line two\n+LINE TWO') },
+        ctx
+      )
     );
-    expect(result).toContain('1 replacement made');
+    expect(result).toContain('Success');
     const content = await readFile(testFile, 'utf-8');
-    expect(content).toContain('LINE ONE\nLINE TWO');
-    // The second "line two" should still exist
+    expect(content).toContain('line one\nLINE TWO');
     expect(content).toContain('line three\nline two');
   });
 });

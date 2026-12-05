@@ -87,9 +87,9 @@ export function toolResults(events: readonly FrameBody[]): EventOf<'tool_result'
   return eventOf(events, 'tool_result');
 }
 
-/** 含 todos 的 tool_result（todo_write 回执） */
-export function todoResults(events: readonly FrameBody[]): EventOf<'tool_result'>[] {
-  return toolResults(events).filter((e) => e.todos !== undefined);
+/** todo_write 自抛的 todo_event 帧 */
+export function todoEvents(events: readonly FrameBody[]): EventOf<'todo_event'>[] {
+  return eventOf(events, 'todo_event');
 }
 
 export function endOf(events: readonly FrameBody[]): TransitionOf<'end'> | undefined {
@@ -248,9 +248,13 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
     fingerprint: 'test',
   });
   const executor = {
-    prepare: (mcpTools: any[] = []) =>
+    prepare: (opts: any = {}) =>
       Effect.sync(() => {
-        const { tools, lookup } = createToolCatalog(ALL_BUILTIN_TOOLS, mcpTools);
+        const mcpTools = Array.isArray(opts) ? opts : (opts?.mcpTools ?? []);
+        const { tools, lookup } = createToolCatalog(ALL_BUILTIN_TOOLS, mcpTools, {
+          allowedTools: Array.isArray(opts) ? undefined : opts?.allowedTools,
+          deferUnactivated: Array.isArray(opts) ? false : opts?.deferUnactivated,
+        });
         return { tools, lookup };
       }),
     prepareBatch:

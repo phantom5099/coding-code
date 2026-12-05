@@ -17,6 +17,7 @@ import type {
   SelectableModel,
   SessionSummary,
   SkillEntry,
+  TodoItem,
   TranscriptionConfigView,
   TranscriptionResult,
   UITurn,
@@ -36,6 +37,7 @@ export type {
   RollbackContextResult,
   RunAutomationResult,
   SkillEntry,
+  TodoItem,
   TranscriptionConfigView,
   TranscriptionResult,
   UpdateTranscriptionConfigInput,
@@ -50,6 +52,7 @@ export interface SessionClient {
   resumeSession(input: { sessionId: string; cwd: string }): Promise<UITurn[]>;
   listSessions(input: { cwd: string }): Promise<SessionSummary[]>;
   getSessionHistory(input: { sessionId: string; cwd: string }): Promise<UITurn[]>;
+  getSessionTodos(input: { sessionId: string; cwd: string }): Promise<TodoItem[]>;
   deleteSession(input: { sessionId: string; cwd: string }): Promise<void>;
   getSessionPermissionMode(input: { sessionId: string; cwd: string }): Promise<PermissionMode>;
   setSessionPermissionMode(input: {

@@ -19,6 +19,7 @@ import {
   type RollbackBothResult,
   type RollbackContextResult,
   type SkillEntry,
+  type TodoItem,
   type TranscribeAudioInput,
   type TranscriptionConfigView,
   type TranscriptionDriver,
@@ -85,6 +86,10 @@ export function deleteSession(sessionId: string, cwd: string): Promise<void> {
 
 export function getSessionHistory(sessionId: string, cwd: string): Promise<UITurn[]> {
   return clients.sessions.getSessionHistory({ sessionId, cwd });
+}
+
+export function getSessionTodos(sessionId: string, cwd: string): Promise<TodoItem[]> {
+  return clients.sessions.getSessionTodos({ sessionId, cwd });
 }
 
 export function resumeSession(sessionId: string, cwd: string): Promise<UITurn[]> {

@@ -2,18 +2,18 @@ import { Context } from 'effect';
 import type { Effect } from 'effect';
 import type { AgentError } from '@codingcode/util';
 import type { McpToolSpec } from '@codingcode/mcp';
-import type { ToolCall } from '@codingcode/model';
+import type { ToolCall, ToolDescription } from '@codingcode/model';
 import type {
   ExecuteToolBatchRequest,
   ParsedToolCall,
   PrepareToolBatchRequest,
+  PrepareToolsOptions,
   PreparedToolBatch,
   ToolCatalog,
   ToolDefinition,
   ToolLookup,
   ToolResult,
 } from './types.js';
-import type { ToolDescription } from '@codingcode/model';
 
 export interface ToolRegistryShape {
   register(...definitions: ToolDefinition<any, any>[]): void;
@@ -28,13 +28,11 @@ export class ToolRegistryService extends Context.Tag('ToolRegistry')<
 >() {}
 
 export interface ToolExecutorShape {
-  /** 装配完整的内置工具集，并合并调用方提供的 MCP 工具 */
-  prepare(mcpTools?: McpToolSpec[]): Effect.Effect<ToolCatalog>;
-
+  prepare(mcpToolsOrOpts?: McpToolSpec[] | PrepareToolsOptions): Effect.Effect<ToolCatalog>;
+  activateTools(sessionId: string, toolNames: readonly string[]): void;
+  searchAndActivateDeferred(sessionId: string, query: string): ToolDescription[];
   parseCall(toolCall: ToolCall, toolLookup: ToolLookup): Effect.Effect<ParsedToolCall, AgentError>;
-
   prepareBatch(req: PrepareToolBatchRequest): Effect.Effect<PreparedToolBatch>;
-
   executeBatch(req: ExecuteToolBatchRequest): Effect.Effect<ToolResult[], AgentError>;
 }
 
