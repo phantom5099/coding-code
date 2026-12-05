@@ -93,7 +93,9 @@ const deleteSession: Handler = Effect.gen(function* () {
   const browserOpt = yield* Effect.serviceOption(BrowserSessionService);
   const fileObsOpt = yield* Effect.serviceOption(FileObservationService);
   const sessionId = id ?? '';
+  yield* turn.interrupt(sessionId);
   yield* turn.stopChildren(sessionId);
+  yield* turn.dispose(sessionId);
   if (Option.isSome(jobsOpt)) {
     yield* jobsOpt.value.disposeOwner(sessionId);
   }
@@ -107,7 +109,6 @@ const deleteSession: Handler = Effect.gen(function* () {
   yield* context.dispose(sessionId);
   yield* mailbox.dispose(sessionId);
   yield* todo.dispose(sessionId, cwd);
-  yield* turn.dispose(sessionId);
   return json({ ok: true });
 });
 

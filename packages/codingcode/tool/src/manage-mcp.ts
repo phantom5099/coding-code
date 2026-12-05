@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError, normalizePath, projectConfigScope } from '@codingcode/util';
-import { McpService, type McpServerConfig } from '@codingcode/mcp';
-import { ToolExecutorService } from './port.js';
+import type { McpService, McpServerConfig } from '@codingcode/mcp';
+import type { ToolExecutorShape } from './port.js';
 import { defineTool } from './types.js';
 
 const AUTO_ACTIVATE_TOOL_CAP = 15;
@@ -130,7 +131,13 @@ function formatActivationSuccess(
   ].join('\n');
 }
 
-export const manageMcpTool = defineTool<McpService, typeof manageMcpParams>({
+export interface ManageMcpDeps {
+  readonly mcp: Context.Tag.Service<typeof McpService>;
+  readonly executor?: Pick<ToolExecutorShape, 'activateTools'>;
+}
+
+export const createManageMcpTool = ({ mcp, executor }: ManageMcpDeps) =>
+  defineTool({
   name: 'manage_mcp',
   concurrencySafe: false,
   compactable: false,
@@ -181,9 +188,6 @@ export const manageMcpTool = defineTool<McpService, typeof manageMcpParams>({
         }
       }
 
-      const mcp = yield* McpService;
-      const execOpt = yield* Effect.serviceOption(ToolExecutorService);
-
       const activateAndFormat = (verb: string, serverName: string) =>
         Effect.gen(function* () {
           const res = yield* mcp.activateServer(cwd, serverName);
@@ -196,12 +200,8 @@ export const manageMcpTool = defineTool<McpService, typeof manageMcpParams>({
             );
           }
           const shouldAutoActivate = res.tools.length > 0 && res.tools.length <= AUTO_ACTIVATE_TOOL_CAP;
-          if (
-            shouldAutoActivate &&
-            Option.isSome(execOpt) &&
-            typeof execOpt.value.activateTools === 'function'
-          ) {
-            execOpt.value.activateTools(sessionId, res.tools);
+          if (shouldAutoActivate && typeof executor?.activateTools === 'function') {
+            executor.activateTools(sessionId, res.tools);
           }
           return formatActivationSuccess(verb, serverName, res.tools, shouldAutoActivate);
         });

@@ -5,7 +5,7 @@ import type { ToolDefinition } from './types.js';
 import { ToolRegistryService } from './port.js';
 import { enforceClosedSchema, isStrictJsonSchema } from './utils/canonicalize-schema.js';
 
-export function describeToolDefinition(tool: ToolDefinition<any, any>): ToolDescription {
+export function describeToolDefinition(tool: ToolDefinition<any>): ToolDescription {
   const schema = enforceClosedSchema(z.toJSONSchema(tool.parameters)) as Record<string, unknown>;
   const strict = isStrictJsonSchema(schema);
   return {
@@ -17,9 +17,9 @@ export function describeToolDefinition(tool: ToolDefinition<any, any>): ToolDesc
 }
 
 export class ToolRegistry {
-  private readonly tools = new Map<string, ToolDefinition<any, any>>();
+  private readonly tools = new Map<string, ToolDefinition<any>>();
 
-  register(...definitions: ToolDefinition<any, any>[]): void {
+  register(...definitions: ToolDefinition<any>[]): void {
     for (const definition of definitions) {
       if (this.tools.has(definition.name)) {
         throw new Error(`Tool already registered: ${definition.name}`);
@@ -28,12 +28,12 @@ export class ToolRegistry {
     }
   }
 
-  get(name: string, allowedTools?: ReadonlySet<string>): ToolDefinition<any, any> | undefined {
+  get(name: string, allowedTools?: ReadonlySet<string>): ToolDefinition<any> | undefined {
     if (allowedTools && !allowedTools.has(name)) return undefined;
     return this.tools.get(name);
   }
 
-  list(allowedTools?: ReadonlySet<string>): ToolDefinition<any, any>[] {
+  list(allowedTools?: ReadonlySet<string>): ToolDefinition<any>[] {
     return Array.from(this.tools.values()).filter(
       (tool) => !allowedTools || allowedTools.has(tool.name)
     );
@@ -44,8 +44,13 @@ export class ToolRegistry {
   }
 }
 
+export const ToolRegistryLayer: Layer.Layer<ToolRegistryService> = Layer.sync(
+  ToolRegistryService,
+  () => new ToolRegistry()
+);
+
 export const makeToolRegistryLayer = (
-  definitions: readonly ToolDefinition<any, any>[] = []
+  definitions: readonly ToolDefinition<any>[] = []
 ): Layer.Layer<ToolRegistryService> =>
   Layer.sync(ToolRegistryService, () => {
     const registry = new ToolRegistry();

@@ -1,16 +1,14 @@
-import { execFile } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { Context, Effect, Layer } from 'effect';
 import { randomUUID } from 'crypto';
 import {
-  ASK_BEFORE_EXEC_PERMISSION_MODE,
+  BYPASS_PERMISSION_MODE,
+  UNRESTRICTED_PERMISSION_MODE,
   AgentError,
-  projectDataDir,
   type PermissionMode,
 } from '@codingcode/util';
-import type { SandboxConfig, SandboxPolicy } from '@codingcode/sandbox';
+import type { SandboxConfig, SandboxMode, SandboxPolicy } from '@codingcode/sandbox';
 import {
   EventSinkService,
   isTurnEnd,
@@ -35,31 +33,9 @@ import { HOOK_POINT, HookService } from '@codingcode/hook';
 import { TurnRegistryService } from '@codingcode/turn';
 import { SubagentRunnerService } from './port.js';
 
-const execFileAsync = promisify(execFile);
-
-export type SubagentRole = 'explorer' | 'worker' | 'reviewer';
-export type SubagentIsolation = 'shared' | 'worktree';
-
-export const READONLY_SUBAGENT_TOOLS: ReadonlySet<string> = new Set([
-  'tool_search',
-  'read_file',
-  'list_dir',
-  'view_image',
-  'search_code',
-  'search_files',
-  'execute_script',
-  'todo_read',
-  'workspace_diff',
-  'use_skill',
-  'memory_read',
-  'list_mcp_resources',
-  'read_mcp_resource',
-]);
-
 export interface SubagentHandle {
   readonly sessionId: string;
   readonly agentName: string;
-  readonly worktreePath?: string;
 }
 
 export interface SpawnSubagentRequest {
@@ -72,13 +48,10 @@ export interface SpawnSubagentRequest {
   readonly systemPrompt?: string;
   readonly resumeSessionId?: string;
   readonly description?: string;
-  readonly role?: SubagentRole;
-  readonly isolation?: SubagentIsolation;
 }
 
 export interface SubagentRunRegistryShape {
   spawn(req: SpawnSubagentRequest): Effect.Effect<SubagentHandle, AgentError>;
-  resolveChildCwd?(sessionId: string): string | undefined;
 }
 
 export class SubagentRunRegistryService extends Context.Tag('SubagentRunRegistry')<
@@ -86,18 +59,10 @@ export class SubagentRunRegistryService extends Context.Tag('SubagentRunRegistry
   SubagentRunRegistryShape
 >() {}
 
-interface WorktreeInfo {
-  readonly repoCwd: string;
-  readonly worktreePath: string;
-  readonly baseHead: string;
-}
-
 interface SubagentRun {
   readonly sessionId: string;
   readonly parent: SessionLocator;
-  readonly childCwd: string;
   readonly agentName: string;
-  readonly worktree?: WorktreeInfo;
 }
 
 interface SubagentOutcome {
@@ -107,8 +72,13 @@ interface SubagentOutcome {
 
 const BODY_TOKEN_BUDGET = 4000;
 
-function truncateToTokens(text: string, budget: number, reportPath?: string): string {
-  if (estimateTokensForContent(text) <= budget) return text;
+interface RenderedSubagentResult {
+  readonly text: string;
+  readonly pendingArchive?: { readonly path: string; readonly fullText: string };
+}
+
+function truncateToTokens(text: string, budget: number, reportPath?: string): RenderedSubagentResult {
+  if (estimateTokensForContent(text) <= budget) return { text };
   let lo = 0;
   let hi = text.length;
   while (lo < hi) {
@@ -117,79 +87,35 @@ function truncateToTokens(text: string, budget: number, reportPath?: string): st
     else hi = mid - 1;
   }
   if (reportPath) {
-    try {
-      mkdirSync(dirname(reportPath), { recursive: true });
-      writeFileSync(reportPath, text, 'utf8');
-      return `${text.slice(0, lo)}\n…[truncated; full report saved at ${reportPath}]`;
-    } catch {
-      // fall through
-    }
+    return {
+      text: `${text.slice(0, lo)}\n…[truncated; full report saved at ${reportPath}]`,
+      pendingArchive: { path: reportPath, fullText: text },
+    };
   }
-  return `${text.slice(0, lo)}\n…[truncated]`;
+  return { text: `${text.slice(0, lo)}\n…[truncated]` };
 }
 
-async function createDetachedWorktree(repoCwd: string): Promise<WorktreeInfo> {
-  const headRes = await execFileAsync('git', ['rev-parse', 'HEAD'], {
-    cwd: repoCwd,
-    windowsHide: true,
-  });
-  const baseHead = headRes.stdout.trim();
-  const wtDir = join(projectDataDir(repoCwd), 'worktrees', `wt-${randomUUID().slice(0, 8)}`);
-  mkdirSync(dirname(wtDir), { recursive: true });
-  await execFileAsync('git', ['worktree', 'add', '--detach', wtDir, 'HEAD'], {
-    cwd: repoCwd,
-    windowsHide: true,
-  });
-  return { repoCwd, worktreePath: wtDir, baseHead };
-}
-
-async function settleDetachedWorktree(wt: WorktreeInfo): Promise<{ preserved: boolean }> {
-  try {
-    const statusRes = await execFileAsync('git', ['status', '--porcelain'], {
-      cwd: wt.worktreePath,
-      windowsHide: true,
-    });
-    const headRes = await execFileAsync('git', ['rev-parse', 'HEAD'], {
-      cwd: wt.worktreePath,
-      windowsHide: true,
-    });
-    const hasChanges =
-      statusRes.stdout.trim().length > 0 || headRes.stdout.trim() !== wt.baseHead;
-    if (hasChanges) {
-      return { preserved: true };
-    }
-    await execFileAsync('git', ['worktree', 'remove', '--force', wt.worktreePath], {
-      cwd: wt.repoCwd,
-      windowsHide: true,
-    });
-    return { preserved: false };
-  } catch {
-    try {
-      rmSync(wt.worktreePath, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
-    return { preserved: false };
-  }
-}
-
-function renderResult(run: SubagentRun, outcome: SubagentOutcome, worktreeNote = ''): string {
+function renderResult(run: SubagentRun, outcome: SubagentOutcome): RenderedSubagentResult {
   const tail =
     outcome.end.reason === 'done'
       ? ''
       : outcome.end.reason === 'aborted'
         ? '\nThe subagent was interrupted. Resume it with resume_agent if the task is still needed.'
         : '\nThe subagent did not finish. Spawn it again if the task is still needed.';
-  const body = `${outcome.content}${worktreeNote}${tail}`;
-  const childLoc = deriveChildLocator({ ...run.parent, cwd: run.childCwd }, run.sessionId);
+  const body = `${outcome.content}${tail}`;
+  const childLoc = deriveChildLocator(run.parent, run.sessionId);
   const reportPath = transcriptPathOf(childLoc).replace(/\.jsonl$/, '.final-report.md');
-  return [
-    SUBAGENT_RESULT_PREFIX,
-    `Task name: ${run.parent.sessionId}`,
-    `Sender: ${run.sessionId}`,
-    'Payload:',
-    truncateToTokens(body, BODY_TOKEN_BUDGET, reportPath),
-  ].join('\n');
+  const truncated = truncateToTokens(body, BODY_TOKEN_BUDGET, reportPath);
+  return {
+    text: [
+      SUBAGENT_RESULT_PREFIX,
+      `Task name: ${run.parent.sessionId}`,
+      `Sender: ${run.sessionId}`,
+      'Payload:',
+      truncated.text,
+    ].join('\n'),
+    ...(truncated.pendingArchive ? { pendingArchive: truncated.pendingArchive } : {}),
+  };
 }
 
 const failedEnd = (message: string): EndTransition => ({
@@ -228,38 +154,28 @@ const consume = (stream: AsyncGenerator<FrameBody>) =>
       new AgentError('TOOL_EXECUTION_FAILED', e instanceof Error ? e.message : String(e)),
   });
 
+function fallbackChildSandboxMode(parentPermissionMode: PermissionMode | undefined): SandboxMode {
+  if (parentPermissionMode === UNRESTRICTED_PERMISSION_MODE) return 'unrestricted';
+  if (parentPermissionMode === BYPASS_PERMISSION_MODE) return 'danger-full-access';
+  return 'workspace-write';
+}
+
 function buildChildSandbox(
-  role: SubagentRole | undefined,
   parentPolicy: SandboxPolicy | undefined,
-  effectiveCwd: string
-): SandboxConfig | undefined {
-  const isReadOnlyRole = role === 'explorer' || role === 'reviewer';
-  if (isReadOnlyRole) {
-    return {
-      mode: 'read-only',
-      ...(parentPolicy
-        ? {
-            policy: {
-              ...parentPolicy,
-              mode: 'read-only',
-              workspaceRoot: effectiveCwd,
-              additionalWritableRoots: [],
-              network: { mode: 'none', hosts: [], ports: [] },
-            },
-          }
-        : {}),
-    };
+  parentPermissionMode: PermissionMode | undefined
+): SandboxConfig {
+  if (!parentPolicy) {
+    return { mode: fallbackChildSandboxMode(parentPermissionMode) };
   }
-  if (!parentPolicy) return undefined;
-  if (effectiveCwd !== parentPolicy.workspaceRoot) {
-    return {
-      policy: {
-        ...parentPolicy,
-        workspaceRoot: effectiveCwd,
-      },
-    };
-  }
-  return { policy: parentPolicy };
+  // 显式固定 mode 并剥离父会话一次性动态目录授权，避免子会话在 bypass 下误升至 danger-full-access
+  return {
+    mode: parentPolicy.mode,
+    policy: {
+      ...parentPolicy,
+      additionalReadableRoots: [],
+      additionalWritableRoots: [],
+    },
+  };
 }
 
 export const SubagentRunRegistryLayer = Layer.scoped(
@@ -273,7 +189,6 @@ export const SubagentRunRegistryLayer = Layer.scoped(
     const turn = yield* TurnRegistryService;
 
     const parents = new Set<string>();
-    const childCwds = new Map<string, string>();
 
     const emitSubagent = (run: SubagentRun, status: SubagentLifecycleStatus) =>
       sink.emit(run.parent.sessionId, {
@@ -294,28 +209,39 @@ export const SubagentRunRegistryLayer = Layer.scoped(
             ? settled.right
             : { end: failedEnd(settled.left.message), content: settled.left.message };
 
-        let worktreeNote = '';
-        if (run.worktree) {
-          const wtStatus = yield* Effect.promise(() => settleDetachedWorktree(run.worktree!));
-          if (wtStatus.preserved) {
-            worktreeNote = `\nIsolated worktree preserved with changes: ${run.worktree.worktreePath}`;
-          } else {
-            childCwds.delete(run.sessionId);
-          }
-        }
-
+        const rendered = renderResult(run, outcome);
         const event: SubagentResultEvent = {
           type: 'subagent_result',
           uuid: randomUUID(),
           sessionId: run.sessionId,
           agentName: run.agentName,
-          content: renderResult(run, outcome, worktreeNote),
+          content: rendered.text,
         };
 
-        yield* session.appendEvent(run.parent, event).pipe(Effect.ignore);
-        yield* mailbox
-          .offer({ recipientSessionId: run.parent.sessionId, item: event })
-          .pipe(Effect.ignore);
+        // 父会话已被删除时 appendEvent 失败，不再归档超长报告或向已清理的 mailbox 投递僵尸唤醒
+        yield* session
+          .appendEvent(run.parent, event)
+          .pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                if (!rendered.pendingArchive) return;
+                try {
+                  mkdirSync(dirname(rendered.pendingArchive.path), { recursive: true });
+                  writeFileSync(
+                    rendered.pendingArchive.path,
+                    rendered.pendingArchive.fullText,
+                    'utf8'
+                  );
+                } catch {
+                  // ignore report write failure after transcript append succeeded
+                }
+              })
+            ),
+            Effect.andThen(
+              mailbox.offer({ recipientSessionId: run.parent.sessionId, item: event })
+            ),
+            Effect.ignore
+          );
         yield* turn.markDelivered(run.sessionId);
 
         const status: 'completed' | 'failed' =
@@ -340,31 +266,17 @@ export const SubagentRunRegistryLayer = Layer.scoped(
           );
         }
 
-        let worktree: WorktreeInfo | undefined;
-        let effectiveCwd =
-          (req.resumeSessionId ? childCwds.get(req.resumeSessionId) : undefined) ?? parent.cwd;
-
-        if (req.isolation === 'worktree' && !req.resumeSessionId && req.role !== 'explorer' && req.role !== 'reviewer') {
-          worktree = yield* Effect.tryPromise({
-            try: () => createDetachedWorktree(parent.cwd),
-            catch: (e) =>
-              new AgentError(
-                'TOOL_EXECUTION_FAILED',
-                `Failed to create isolated git worktree: ${e instanceof Error ? e.message : String(e)}`
-              ),
-          });
-          effectiveCwd = worktree.worktreePath;
-        }
-
-        const isReadOnlyRole = req.role === 'explorer' || req.role === 'reviewer';
-        const sandbox = buildChildSandbox(req.role, req.parentPolicy, effectiveCwd);
+        const childPermissionMode: PermissionMode =
+          req.parentPermissionMode === UNRESTRICTED_PERMISSION_MODE
+            ? UNRESTRICTED_PERMISSION_MODE
+            : BYPASS_PERMISSION_MODE;
+        const sandbox = buildChildSandbox(req.parentPolicy, req.parentPermissionMode);
 
         const { stream, sessionId } = yield* runner.runSubagent([textPart(req.prompt)], {
           sessionId: req.resumeSessionId,
-          cwd: effectiveCwd,
-          permissionMode: req.parentPermissionMode ?? ASK_BEFORE_EXEC_PERMISSION_MODE,
+          cwd: parent.cwd,
+          permissionMode: childPermissionMode,
           sandbox,
-          ...(isReadOnlyRole ? { allowedTools: READONLY_SUBAGENT_TOOLS } : {}),
           lineage: childLineageOf(parent),
           subagent: {
             agentName: req.agentName,
@@ -374,16 +286,10 @@ export const SubagentRunRegistryLayer = Layer.scoped(
           model: req.model,
         });
 
-        if (effectiveCwd !== parent.cwd) {
-          childCwds.set(sessionId, effectiveCwd);
-        }
-
         const run: SubagentRun = {
           sessionId,
           parent,
-          childCwd: effectiveCwd,
           agentName: req.agentName,
-          ...(worktree ? { worktree } : {}),
         };
         parents.add(parent.sessionId);
         yield* emitSubagent(run, 'spawned');
@@ -392,7 +298,6 @@ export const SubagentRunRegistryLayer = Layer.scoped(
         return {
           sessionId,
           agentName: req.agentName,
-          ...(worktree ? { worktreePath: worktree.worktreePath } : {}),
         };
       });
 
@@ -403,15 +308,11 @@ export const SubagentRunRegistryLayer = Layer.scoped(
         Effect.andThen(
           Effect.sync(() => {
             parents.clear();
-            childCwds.clear();
           })
         )
       )
     );
 
-    return {
-      spawn,
-      resolveChildCwd: (sessionId: string) => childCwds.get(sessionId),
-    };
+    return { spawn };
   })
 );

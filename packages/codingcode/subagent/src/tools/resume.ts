@@ -1,11 +1,17 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { findModel } from '@codingcode/model';
 import { deriveChildLocator, readSessionMeta, transcriptPathOf } from '@codingcode/session';
 import { defineTool } from '@codingcode/tool';
-import { HOOK_POINT, HookService } from '@codingcode/hook';
-import { SubagentRunRegistryService } from '../registry.js';
+import { HOOK_POINT, type HookService } from '@codingcode/hook';
+import type { SubagentRunRegistryShape } from '../registry.js';
+
+export interface ResumeAgentDeps {
+  readonly hooks: Context.Tag.Service<typeof HookService>;
+  readonly subagents: SubagentRunRegistryShape;
+}
 
 const resumeParams = z.object({
   sessionId: z.string().min(1).describe('session id of the subagent to continue'),
@@ -16,10 +22,8 @@ const resumeParams = z.object({
     .describe('override model; defaults to the model the subagent was spawned with'),
 });
 
-export const resumeAgentTool = defineTool<
-  HookService | SubagentRunRegistryService,
-  typeof resumeParams
->({
+export const createResumeAgentTool = ({ hooks, subagents }: ResumeAgentDeps) =>
+  defineTool({
   name: 'resume_agent',
   concurrencySafe: true,
   approval: { action: 'subagent', requiresConfirmation: true },
@@ -30,8 +34,6 @@ export const resumeAgentTool = defineTool<
   parameters: resumeParams,
   execute: ({ sessionId, prompt, model }, ctx) =>
     Effect.gen(function* () {
-      const hooks = yield* HookService;
-      const subagents = yield* SubagentRunRegistryService;
       const parent = ctx?.session;
       if (!ctx || !parent?.cwd || !ctx.sandboxPolicy) {
         return yield* Effect.fail(
@@ -44,10 +46,7 @@ export const resumeAgentTool = defineTool<
         );
       }
 
-      const childCwd = subagents.resolveChildCwd?.(sessionId) ?? parent.cwd;
-      const meta = readSessionMeta(
-        transcriptPathOf(deriveChildLocator({ ...parent, cwd: childCwd }, sessionId))
-      );
+      const meta = readSessionMeta(transcriptPathOf(deriveChildLocator(parent, sessionId)));
       if (!meta || meta.parentSessionId !== parent.sessionId) {
         return yield* Effect.fail(
           new AgentError('INVALID_INPUT', `Unknown subagent: ${sessionId}`)

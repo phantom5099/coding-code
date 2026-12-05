@@ -13,11 +13,13 @@ import { Effect } from 'effect';
 import {
   globTool,
   listDirTool,
-  readFileTool,
+  createReadFileTool,
   searchTool,
   viewImageTool,
 } from '@codingcode/fs';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
+
+const readFileTool = createReadFileTool();
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',

@@ -1,6 +1,5 @@
 import { Effect, Layer } from 'effect';
 import { AgentLayer } from '@codingcode/agent';
-import { ToolEnvLayer } from '@codingcode/agent';
 import { createToolCatalog } from '@codingcode/tool';
 import { ALL_BUILTIN_TOOLS } from './builtin-tools.js';
 import { AgentService } from '@codingcode/agent';
@@ -138,7 +137,11 @@ export interface HarnessMocks {
     emitDecision: (point: string, payload: any) => Effect.Effect<any>;
   };
   executor?: {
-    executeBatch: (calls: any[], ctx?: any) => Effect.Effect<any[]>;
+    executeBatch: (
+      calls: any[],
+      ctx?: any,
+      deps?: { sink: any; todo: any }
+    ) => Effect.Effect<any[]>;
     prepareBatch?: (
       calls: readonly any[],
       ctx: any,
@@ -229,7 +232,7 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
   };
   const batch =
     mocks.executor?.executeBatch ??
-    ((calls: any[]) =>
+    ((calls: any[], _ctx?: any, _deps?: { sink: any; todo: any }) =>
       Effect.succeed(
         calls.map((c: any) => ({
           status: 'ok' as const,
@@ -247,51 +250,51 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
     enforcement: 'disabled' as const,
     fingerprint: 'test',
   });
-  const executor = {
-    prepare: (opts: any = {}) =>
-      Effect.sync(() => {
-        const mcpTools = Array.isArray(opts) ? opts : (opts?.mcpTools ?? []);
-        const { tools, lookup } = createToolCatalog(ALL_BUILTIN_TOOLS, mcpTools, {
-          allowedTools: Array.isArray(opts) ? undefined : opts?.allowedTools,
-          deferUnactivated: Array.isArray(opts) ? false : opts?.deferUnactivated,
-        });
-        return { tools, lookup };
-      }),
-    prepareBatch:
-      mocks.executor?.prepareBatch ??
-      (({ toolCalls: calls, context: ctx, toolLookup: lookup }: any) =>
+  const makeExecutor = (deps: { sink: any; todo: any }) =>
+    ({
+      prepare: (opts: any = {}) =>
         Effect.sync(() => {
-          const prepared: any[] = [];
-          for (const call of calls) {
-            const runner = lookup(call.name) ?? {
-              name: call.name,
-              concurrencySafe: true,
-              approval: { action: 'other' },
-              describeOperation: () => ({ action: 'other' }),
-              parse: (args: unknown) => args ?? {},
-            };
-            const parsedArgs = runner.parse(call.arguments ?? {});
-            prepared.push({
-              call,
-              runner,
-              parsedArgs,
-              argsHash: 'test',
-              operation: runner.describeOperation(parsedArgs),
-              sandboxPolicy: testSandboxPolicy(ctx.session.cwd, ctx.session.sessionId || 'test'),
-            });
-          }
-          return { prepared, denied: [], escalations: [] };
-        })),
-    executeBatch: ({ toolCalls: calls, context: ctx }: any) =>
-      batch(
-        calls.map((call: any) =>
-          'call' in call
-            ? { ...call.call, arguments: call.parsedArgs }
-            : call
+          const mcpTools = Array.isArray(opts) ? opts : (opts?.mcpTools ?? []);
+          const { tools, lookup } = createToolCatalog(ALL_BUILTIN_TOOLS, mcpTools, {
+            allowedTools: Array.isArray(opts) ? undefined : opts?.allowedTools,
+            deferUnactivated: Array.isArray(opts) ? false : opts?.deferUnactivated,
+          });
+          return { tools, lookup };
+        }),
+      prepareBatch:
+        mocks.executor?.prepareBatch ??
+        (({ toolCalls: calls, context: ctx, toolLookup: lookup }: any) =>
+          Effect.sync(() => {
+            const prepared: any[] = [];
+            for (const call of calls) {
+              const runner = lookup(call.name) ?? {
+                name: call.name,
+                concurrencySafe: true,
+                approval: { action: 'other' },
+                describeOperation: () => ({ action: 'other' }),
+                parse: (args: unknown) => args ?? {},
+              };
+              const parsedArgs = runner.parse(call.arguments ?? {});
+              prepared.push({
+                call,
+                runner,
+                parsedArgs,
+                argsHash: 'test',
+                operation: runner.describeOperation(parsedArgs),
+                sandboxPolicy: testSandboxPolicy(ctx.session.cwd, ctx.session.sessionId || 'test'),
+              });
+            }
+            return { prepared, denied: [], escalations: [] };
+          })),
+      executeBatch: ({ toolCalls: calls, context: ctx }: any) =>
+        batch(
+          calls.map((call: any) =>
+            'call' in call ? { ...call.call, arguments: call.parsedArgs } : call
+          ),
+          ctx,
+          deps
         ),
-        ctx
-      ),
-  } as any;
+    }) as any;
 
   const session: Record<string, any> = {
     load: (locator: SessionLocator) => Effect.succeed({ ...state, sessionId: locator.sessionId }),
@@ -378,9 +381,29 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
   // 状态帧由 turn 投递 ⇒ turn 要 sink；无环：turn → sink
   const TurnWithDeps = TurnRegistryLayer.pipe(Layer.provide(EventSinkLayer));
 
+  const TodoMockLayer = Layer.succeed(TodoService, {
+    read: (sid: string) => store.get(sid) ?? [],
+    write: (sid: string, items: any[]) => {
+      store.set(sid, items);
+    },
+    dispose: (sid: string) =>
+      Effect.sync(() => {
+        store.delete(sid);
+      }),
+  } as any);
+
+  const ToolExecutorMockLayer = Layer.effect(
+    ToolExecutorService,
+    Effect.gen(function* () {
+      const sink = yield* EventSinkService;
+      const todo = yield* TodoService;
+      return makeExecutor({ sink, todo });
+    })
+  ).pipe(Layer.provide(Layer.mergeAll(EventSinkLayer, TodoMockLayer)));
+
   const services = Layer.mergeAll(
     mocks.sessionLayer ?? Layer.succeed(SessionService, session as any),
-    Layer.succeed(ToolExecutorService, executor as any),
+    ToolExecutorMockLayer,
     Layer.succeed(CheckpointService, {
       ensureBaseline: () => Effect.void,
     } as any),
@@ -408,16 +431,7 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
       evictProjectRules: () => Effect.void,
     } as any),
     // todo_write / todo_read 工具消费同一个 TodoService
-    Layer.succeed(TodoService, {
-      read: (sid: string) => store.get(sid) ?? [],
-      write: (sid: string, items: any[]) => {
-        store.set(sid, items);
-      },
-      dispose: (sid: string) =>
-        Effect.sync(() => {
-          store.delete(sid);
-        }),
-    } as any),
+    TodoMockLayer,
     // agent 与 dispatch_agent 工具消费同一个 HookService
     Layer.succeed(HookService, {
       emit: hooks.emit,
@@ -425,9 +439,7 @@ export function makeAgentLayer(mocks: HarnessMocks): Layer.Layer<any> {
       reloadUserHooks: () => Effect.void,
     } as any),
     mcpLayer,
-    Layer.succeed(SubagentRunnerService, {} as any),
-    // ToolEnvPort：把上面的具体服务适配成 agent 所需的工具执行期注入能力（同 layer.ts）
-    ToolEnvLayer
+    Layer.succeed(SubagentRunnerService, {} as any)
   );
   return services;
 }

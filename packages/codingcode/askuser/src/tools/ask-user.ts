@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { defineTool } from '@codingcode/tool';
 import { AgentError } from '@codingcode/util';
-import { EventSinkService, type AskQuestionType } from '@codingcode/sink';
-import { AskWaitService, type AskAnswer } from '../port.js';
+import type { EventSinkService, AskQuestionType } from '@codingcode/sink';
+import type { AskWaitService, AskAnswer } from '../port.js';
+
+export interface AskUserDeps {
+  readonly wait: Context.Tag.Service<typeof AskWaitService>;
+  readonly sink: Context.Tag.Service<typeof EventSinkService>;
+}
 
 const askUserSchema = z.object({
   questiontype: z.enum(['single', 'multiple', 'text']),
@@ -45,7 +51,8 @@ function formatOutput(
   return out;
 }
 
-export const askUserTool = defineTool<AskWaitService | EventSinkService, typeof askUserSchema>({
+export const createAskUserTool = ({ wait: waitSvc, sink }: AskUserDeps) =>
+  defineTool({
   name: 'ask_user',
   concurrencySafe: true,
   description:
@@ -59,6 +66,14 @@ export const askUserTool = defineTool<AskWaitService | EventSinkService, typeof 
   parameters: askUserSchema,
   execute: ({ questiontype, question, options }, ctx) =>
     Effect.gen(function* () {
+      if (ctx?.session?.parentSessionId !== undefined || ctx?.agentName !== undefined) {
+        return yield* Effect.fail(
+          new AgentError(
+            'TOOL_NOT_ALLOWED',
+            'Delegated subagents cannot prompt the user directly; state the ambiguity or required user input in your reply so the delegating agent can ask the user'
+          )
+        );
+      }
       if (questiontype !== 'text' && (!options || options.length < 2)) {
         return yield* Effect.fail(
           new AgentError('TOOL_EXECUTION_FAILED', 'ask_user choice questions require 2-4 options')
@@ -77,9 +92,6 @@ export const askUserTool = defineTool<AskWaitService | EventSinkService, typeof 
           new AgentError('TOOL_EXECUTION_FAILED', 'ask_user requires callId')
         );
       }
-
-      const waitSvc = yield* AskWaitService;
-      const sink = yield* EventSinkService;
 
       yield* sink.emit(sessionId, {
         family: 'event',

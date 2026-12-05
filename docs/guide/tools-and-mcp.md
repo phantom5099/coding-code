@@ -70,8 +70,8 @@
 
 | 工具名 | 用途 | 主要参数 |
 |---|---|---|
-| `spawn_agent` | 后台派生独立子会话执行任务并立即返回 `sessionId`；`explorer` / `reviewer` 角色强制只读工具集与 `read-only` 沙箱，`isolation: 'worktree'` 为子会话创建独立分离的 Git 工作树 | `agentName`、`description`、`prompt`、`role?`（`'explorer' \| 'worker' \| 'reviewer'`）、`isolation?`（`'shared' \| 'worktree'`）、`model?`、`systemPrompt?` |
-| `spawn_agents_batch` | 按数组条目与 `{{field}}` 模板批量并发派生多个同构子智能体（受 `subagent.maxBackground` 配额约束） | `items`（`1..16` 项）、`prompt_template`、`role?`（默认 `'explorer'`）、`max_concurrency?`（`1..8`） |
+| `spawn_agent` | 后台派生独立子会话执行任务并立即返回 `sessionId`（共享当前工作目录，请为子智能体划分互不重叠的文件写集合） | `agentName`、`description`、`prompt`、`model?`、`systemPrompt?` |
+| `spawn_agents_batch` | 按数组条目与 `{{field}}` 模板批量并发派生多个同构子智能体（受 `subagent.maxBackground` 配额约束） | `items`（`1..16` 项）、`prompt_template`、`max_concurrency?`（`1..8`） |
 | `wait_agent` | 阻塞等待一个或多个子会话完成（支持全部完成或任一完成即返回，收到用户中途插话 steer 时提前让出） | `session_ids`（`1..16` 个）、`return_when?`（`'all' \| 'any'`，默认 `'all'`）、`timeoutMs?`（`10000..3600000`，默认 `30000`） |
 | `resume_agent` | 携带既有完整转录继续一个已结束或被中断的子会话 | `sessionId`、`prompt`、`model?` |
 | `send_message` | 向祖先会话或直属子会话投递消息（收件方在下一 step 边界读取，不主动唤醒空闲会话） | `sessionId`、`message` |

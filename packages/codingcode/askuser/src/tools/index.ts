@@ -1,6 +1,21 @@
+import { Effect } from 'effect';
+import { EventSinkService } from '@codingcode/sink';
 import type { ToolDefinition } from '@codingcode/tool';
-import { askUserTool } from './ask-user.js';
+import { AskWaitService } from '../port.js';
+import { createAskUserTool, type AskUserDeps } from './ask-user.js';
 
-export { askUserTool };
+export { createAskUserTool, type AskUserDeps };
 
-export const ASKUSER_TOOLS: readonly ToolDefinition<any, any>[] = [askUserTool];
+export const createAskUserTools = (deps: AskUserDeps): readonly ToolDefinition<any>[] => [
+  createAskUserTool(deps),
+];
+
+export const makeAskUserTools: Effect.Effect<
+  readonly ToolDefinition<any>[],
+  never,
+  AskWaitService | EventSinkService
+> = Effect.gen(function* () {
+  const wait = yield* AskWaitService;
+  const sink = yield* EventSinkService;
+  return createAskUserTools({ wait, sink });
+});

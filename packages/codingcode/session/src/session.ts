@@ -8,7 +8,13 @@ import {
   sniffMediaMime,
   type PermissionMode,
 } from '@codingcode/util';
-import { assetsDirOf, assertAssetName, computePaths, transcriptPathOf } from './paths.js';
+import {
+  assetsDirOf,
+  assertAssetName,
+  computePaths,
+  subagentOwnerOf,
+  transcriptPathOf,
+} from './paths.js';
 import {
   MAX_MEDIA_BYTES,
   MAX_MEDIA_PER_TURN,
@@ -71,11 +77,29 @@ export const SessionLayer = Layer.effect(
   SessionService,
   Effect.sync(() => {
     const assetCache = new Map<string, string>();
+    const deletedSessionIds = new Set<string>();
+
+    const isDeleted = (locator: SessionLocator): boolean => {
+      if (deletedSessionIds.has(locator.sessionId)) return true;
+      if (locator.parentSessionId && deletedSessionIds.has(locator.parentSessionId)) return true;
+      const owner = subagentOwnerOf(locator);
+      if (owner && deletedSessionIds.has(owner)) return true;
+      return Boolean(locator.parentChain?.some((id) => deletedSessionIds.has(id)));
+    };
+
+    const assertNotDeleted = (locator: SessionLocator): void => {
+      if (isDeleted(locator)) {
+        throw AgentError.sessionNotFound(locator.sessionId);
+      }
+    };
 
     const create = (cmd: CreateSessionCommand): Effect.Effect<SessionStoreState, AgentError> =>
       Effect.try({
         try: () => {
           const lineage = cmd.lineage;
+          if (lineage) {
+            assertNotDeleted({ cwd: cmd.cwd, sessionId: lineage.parentSessionId ?? '', ...lineage });
+          }
           const subagent = cmd.subagent;
           const paths = computePaths({
             ...lineage,
@@ -114,6 +138,7 @@ export const SessionLayer = Layer.effect(
     const load = (locator: SessionLocator): Effect.Effect<SessionStoreState, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(locator);
           const paths = computePaths(locator);
           if (!existsSync(paths.transcriptPath)) throw AgentError.sessionNotFound(locator.sessionId);
           ensureDirs(paths.transcriptPath);
@@ -141,6 +166,7 @@ export const SessionLayer = Layer.effect(
     ): Effect.Effect<UserEvent, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(state);
           if (incrementTurn) state.currentTurnId += 1;
           const event: UserEvent = {
             type: 'user',
@@ -177,6 +203,7 @@ export const SessionLayer = Layer.effect(
     ): Effect.Effect<UserEvent, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(state);
           const event: UserEvent = {
             type: 'user',
             turnId: state.currentTurnId,
@@ -295,6 +322,7 @@ export const SessionLayer = Layer.effect(
     ): Effect.Effect<AssistantEvent, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(state);
           const event: AssistantEvent = {
             type: 'assistant',
             turnId: state.currentTurnId,
@@ -319,6 +347,7 @@ export const SessionLayer = Layer.effect(
     ): Effect.Effect<ToolResultEvent, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(state);
           const event: ToolResultEvent = {
             type: 'tool_result',
             turnId: state.currentTurnId,
@@ -347,6 +376,7 @@ export const SessionLayer = Layer.effect(
     ): Effect.Effect<SummaryEvent, AgentError> =>
       Effect.try({
         try: () => {
+          assertNotDeleted(state);
           const event: SummaryEvent = {
             type: 'summary',
             uuid: randomUUID(),
@@ -368,31 +398,58 @@ export const SessionLayer = Layer.effect(
       state: SessionStoreState,
       cmd: RollbackRecordInput
     ): Effect.Effect<RollbackEvent, AgentError> =>
-      Effect.sync(() => {
-        const event: RollbackEvent = {
-          type: 'rollback',
-          throughTurnId: cmd.throughTurnId,
-          reason: cmd.reason,
-        };
-        const transcriptPath = computePaths(state).transcriptPath;
-        appendLine(transcriptPath, event);
-        state.usage = readLastUsage(transcriptPath);
-        return event;
+      Effect.try({
+        try: () => {
+          assertNotDeleted(state);
+          const event: RollbackEvent = {
+            type: 'rollback',
+            throughTurnId: cmd.throughTurnId,
+            reason: cmd.reason,
+          };
+          const transcriptPath = computePaths(state).transcriptPath;
+          appendLine(transcriptPath, event);
+          state.usage = readLastUsage(transcriptPath);
+          return event;
+        },
+        catch: (e) =>
+          e instanceof AgentError
+            ? e
+            : new AgentError('SESSION_IO_ERROR', `Session rollback failed: ${String(e)}`, {
+                cause: e,
+              }),
       });
 
     const forkSession = (
       state: SessionStoreState,
       atTurnId: number
     ): Effect.Effect<string, AgentError> =>
-      Effect.sync(() => forkSessionImpl(computePaths(state).transcriptPath, atTurnId));
+      Effect.try({
+        try: () => {
+          assertNotDeleted(state);
+          return forkSessionImpl(computePaths(state).transcriptPath, atTurnId);
+        },
+        catch: (e) =>
+          e instanceof AgentError
+            ? e
+            : new AgentError('SESSION_IO_ERROR', `Session fork failed: ${String(e)}`, { cause: e }),
+      });
 
     const renameSession = (
       state: SessionStoreState,
       text: string
     ): Effect.Effect<void, AgentError> =>
-      Effect.sync(() => {
-        state.title = text;
-        rewriteSessionMeta(computePaths(state).transcriptPath, { title: text });
+      Effect.try({
+        try: () => {
+          assertNotDeleted(state);
+          state.title = text;
+          rewriteSessionMeta(computePaths(state).transcriptPath, { title: text });
+        },
+        catch: (e) =>
+          e instanceof AgentError
+            ? e
+            : new AgentError('SESSION_IO_ERROR', `Session rename failed: ${String(e)}`, {
+                cause: e,
+              }),
       });
 
     const readHistoryFromState = (state: SessionStoreState): Effect.Effect<SessionEvent[]> =>
@@ -405,13 +462,31 @@ export const SessionLayer = Layer.effect(
       locator: SessionLocator,
       mode: PermissionMode
     ): Effect.Effect<void, AgentError> =>
-      Effect.sync(() => {
-        rewriteSessionMeta(computePaths(locator).transcriptPath, { permissionMode: mode });
+      Effect.try({
+        try: () => {
+          assertNotDeleted(locator);
+          rewriteSessionMeta(computePaths(locator).transcriptPath, { permissionMode: mode });
+        },
+        catch: (e) =>
+          e instanceof AgentError
+            ? e
+            : new AgentError('SESSION_IO_ERROR', `Session update failed: ${String(e)}`, {
+                cause: e,
+              }),
       });
 
     const setModel = (locator: SessionLocator, model: string): Effect.Effect<void, AgentError> =>
-      Effect.sync(() => {
-        rewriteSessionMeta(computePaths(locator).transcriptPath, { model });
+      Effect.try({
+        try: () => {
+          assertNotDeleted(locator);
+          rewriteSessionMeta(computePaths(locator).transcriptPath, { model });
+        },
+        catch: (e) =>
+          e instanceof AgentError
+            ? e
+            : new AgentError('SESSION_IO_ERROR', `Session update failed: ${String(e)}`, {
+                cause: e,
+              }),
       });
 
     return {
@@ -419,6 +494,7 @@ export const SessionLayer = Layer.effect(
       load,
       deleteSession: (key: SessionKey): Effect.Effect<void, AgentError> =>
         Effect.sync(() => {
+          deletedSessionIds.add(key.sessionId);
           deleteSessionImpl(key);
         }),
       forkSession,
@@ -448,12 +524,20 @@ export const SessionLayer = Layer.effect(
       },
       appendEvent: (locator: SessionLocator, event: SessionEvent): Effect.Effect<void, AgentError> => {
         const transcriptPath = transcriptPathOf(locator);
-        return Effect.try({
-          try: () => appendLine(transcriptPath, event),
-          catch: (e) =>
-            new AgentError('SESSION_IO_ERROR', `Failed to append event to ${transcriptPath}`, {
-              cause: e,
-            }),
+        return Effect.suspend(() => {
+          if (isDeleted(locator)) {
+            return Effect.fail(AgentError.sessionNotFound(locator.sessionId));
+          }
+          return Effect.try({
+            try: () => {
+              ensureDirs(transcriptPath);
+              appendLine(transcriptPath, event);
+            },
+            catch: (e) =>
+              new AgentError('SESSION_IO_ERROR', `Failed to append event to ${transcriptPath}`, {
+                cause: e,
+              }),
+          });
         });
       },
 

@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { readFileTool, applyPatchTool, searchTool } from '@codingcode/fs';
-import { bashTool } from '@codingcode/bash';
+import { createReadFileTool, createApplyPatchTool, searchTool } from '@codingcode/fs';
+import { createBashTool } from '@codingcode/bash';
 import { webFetchTool } from '@codingcode/web';
 import { z } from 'zod';
 import type { ToolDefinition } from '@codingcode/tool';
 
-const allTools: ToolDefinition<any, any>[] = [
-  readFileTool,
-  applyPatchTool,
-  bashTool,
+const allTools: ToolDefinition<any>[] = [
+  createReadFileTool(),
+  createApplyPatchTool(),
+  createBashTool(),
   searchTool,
   webFetchTool,
 ];

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { Effect, Layer, ManagedRuntime } from 'effect';
-import { AgentLayer, AgentService, ToolEnvLayer } from '@codingcode/agent';
+import { AgentLayer, AgentService } from '@codingcode/agent';
 import { ApprovalLayer, ApprovalWaitLayer, ApprovalWaitService } from '@codingcode/approval';
 import { CheckpointService } from '@codingcode/checkpoint';
 import { ContextLayer } from '@codingcode/context';
@@ -23,8 +23,10 @@ import { EventSinkLayer, type FrameBody } from '@codingcode/sink';
 import { SkillService } from '@codingcode/skill';
 import {
   ToolExecutorLayer,
-  makeToolRegistryLayer,
-  manageMcpTool,
+  ToolRegistryLayer,
+  ToolRegistryService,
+  createManageMcpTool,
+  makeCoreMetaTools,
 } from '@codingcode/tool';
 import { TurnRegistryLayer } from '@codingcode/turn';
 import {
@@ -33,7 +35,6 @@ import {
   projectConfigScope,
   textPart,
 } from '@codingcode/util';
-import { ALL_BUILTIN_TOOLS } from '../helpers/builtin-tools.js';
 import { useTempProjectBase } from '../helpers/project-base.js';
 import { testSandboxPolicy } from '../helpers/sandbox.js';
 
@@ -324,6 +325,8 @@ describe('MCP self-registration, secret preservation, stdio diagnostics, and sam
 
     const results = await Effect.runPromise(
       Effect.gen(function* () {
+        const mcp = yield* McpService;
+        const manageMcpTool = createManageMcpTool({ mcp });
         const subagentList = yield* manageMcpTool.execute(
           { action: 'list' },
           { ...baseCtx, agentName: 'explorer-1' }
@@ -447,15 +450,24 @@ describe('MCP self-registration, secret preservation, stdio diagnostics, and sam
       Layer.provide(Layer.mergeAll(HookLayer, EventSinkLayer, ApprovalWaitLayer))
     );
     const ToolExecFull = ToolExecutorLayer.pipe(
-      Layer.provide(Layer.mergeAll(HookLayer, makeToolRegistryLayer(ALL_BUILTIN_TOOLS)))
+      Layer.provide(Layer.mergeAll(HookLayer, ToolRegistryLayer))
     );
+    const CoreToolsReg = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const registry = yield* ToolRegistryService;
+        const coreTools = yield* makeCoreMetaTools;
+        registry.register(...coreTools);
+      })
+    ).pipe(Layer.provide(Layer.mergeAll(ToolRegistryLayer, McpLayer, ToolExecFull)));
     const ContextFull = ContextLayer.pipe(
       Layer.provide(Layer.mergeAll(SessionLayer, mockLlmLayer, EventSinkLayer, TurnWithSink))
     );
 
     const baseServices = Layer.mergeAll(
       SessionLayer,
+      ToolRegistryLayer,
       ToolExecFull,
+      CoreToolsReg,
       ApprovalFull,
       ApprovalWaitLayer,
       ContextFull,
@@ -477,8 +489,7 @@ describe('MCP self-registration, secret preservation, stdio diagnostics, and sam
       Layer.succeed(RulesService, {
         getAllRules: () => Effect.succeed(''),
         evictProjectRules: () => Effect.void,
-      } as any),
-      ToolEnvLayer
+      } as any)
     );
 
     const fullLayer = Layer.mergeAll(

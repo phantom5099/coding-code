@@ -16,7 +16,8 @@ vi.mock('child_process', () => ({
   execFile: vi.fn(),
 }));
 
-const { bashTool } = await import('@codingcode/bash');
+const { createBashTool } = await import('@codingcode/bash');
+const bashTool = createBashTool();
 const { AgentError } = await import('@codingcode/util');
 
 describe('tools/domains/bash exec error', () => {

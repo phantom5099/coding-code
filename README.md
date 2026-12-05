@@ -15,7 +15,7 @@
 ## 核心特性
 
 - **手写 ReAct 引擎**：不依赖外部 Agent 框架，回合循环、中途插话（steer）、延迟工具按需激活（`tool_search`）、停止续行与流式帧全序投递完全自控。
-- **后台子智能体、异步任务与 Mailbox**：通过 `spawn_agent` / `spawn_agents_batch` 按角色（`explorer` / `worker` / `reviewer`）与可选 Git Worktree 物理隔离派生子会话；长耗时命令支持后台运行与超时无损转后台 Job，终态统一遵循“先落盘转录、再入 Mailbox”回注唤醒。
+- **后台子智能体、异步任务与 Mailbox**：通过 `spawn_agent` / `spawn_agents_batch` 并发派生独立后台子会话；长耗时命令支持后台运行与超时无损转后台 Job，终态统一遵循“先落盘转录、再入 Mailbox”回注唤醒。
 - **原子文件补丁与安全工具链**：采用带会话级 SHA-256 先读后改锁的 V4A 多文件原子补丁（`apply_patch`），内置多源网页搜索与 Readability 正文提纯、按需无头浏览器（`playwright-core`）及只读进程沙箱内的 PTC 脚本编排（`execute_script`）。
 - **多层审批与跨平台进程沙箱**：高危操作硬拦截 + 规则引擎 + 权限模式 + 钩子 + 用户异步确认，默认运行在 `workspace-write + 禁网` 沙箱，配合 Linux `bwrap`、macOS `seatbelt`、Windows 受限令牌与 ACL 进程隔离及按需提权确认。
 - **Shadow Git 检查点与双回滚**：独立于用户 `.git` 跟踪每轮文件变更，支持按轮次预览 Diff，一键单回退代码、单回退上下文或两者同步回滚，并可从任意历史轮次分叉新会话。

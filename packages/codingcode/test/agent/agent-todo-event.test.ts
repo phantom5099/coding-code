@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Effect } from 'effect';
-import { todoWriteTool } from '@codingcode/todo';
+import { createTodoWriteTool } from '@codingcode/todo';
 import {
   makeState,
   runAgentTurn,
@@ -75,11 +75,11 @@ function makeLlmTwoTodoWrites() {
 
 function makeExecutor(fallbackOutput: string) {
   return {
-    executeBatch: (calls: any[], ctx: any) =>
+    executeBatch: (calls: any[], ctx: any, deps: any) =>
       Effect.forEach(calls, (c: any) =>
         Effect.gen(function* () {
           if (c.name === 'todo_write') {
-            const out = yield* todoWriteTool.execute(c.arguments, {
+            const out = yield* createTodoWriteTool(deps).execute(c.arguments, {
               session: { cwd: ctx.session.cwd, sessionId: ctx.session.sessionId },
               model: ctx.model,
             });

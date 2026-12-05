@@ -1,12 +1,29 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError, type IncomingPart } from '@codingcode/util';
 import { findModel } from '@codingcode/model';
 import { assertNetworkTarget, parseNetworkTarget } from '@codingcode/sandbox';
-import { defineTool, type ToolDefinition } from '@codingcode/tool';
+import { defineTool, type ToolDefinition, type ToolExecCtx } from '@codingcode/tool';
 import { BrowserSessionService } from './service.js';
 
+type BrowserSessionShape = Context.Tag.Service<typeof BrowserSessionService>;
+
 const MAX_SNAPSHOT_CHARS = 32_000;
+
+function assertBrowserAllowed(ctx: ToolExecCtx | undefined): Effect.Effect<void, AgentError> {
+  const isDelegated =
+    ctx?.session?.parentSessionId !== undefined || ctx?.agentName !== undefined;
+  if (isDelegated && (!ctx?.sandboxPolicy || ctx.sandboxPolicy.enforcement === 'required')) {
+    return Effect.fail(
+      new AgentError(
+        'TOOL_NOT_ALLOWED',
+        'Headless browser tools require interactive network approval and cannot run in a restricted delegated subagent'
+      )
+    );
+  }
+  return Effect.void;
+}
 
 const navigateParams = z.object({
   url: z.string().url().describe('HTTP(S) URL to navigate the headless browser tab to'),
@@ -16,7 +33,8 @@ const navigateParams = z.object({
     .describe('Navigation lifecycle event to wait for (default "domcontentloaded")'),
 });
 
-export const browserNavigateTool = defineTool<BrowserSessionService, typeof navigateParams>({
+export const createBrowserNavigateTool = (svc: BrowserSessionShape) =>
+  defineTool({
   name: 'browser_navigate',
   concurrencySafe: false,
   compactable: true,
@@ -39,6 +57,7 @@ export const browserNavigateTool = defineTool<BrowserSessionService, typeof navi
   parameters: navigateParams,
   execute: ({ url, wait_until = 'domcontentloaded' }, ctx) =>
     Effect.gen(function* () {
+      yield* assertBrowserAllowed(ctx);
       if (!ctx?.sandboxPolicy) {
         return yield* Effect.fail(
           new AgentError('SANDBOX_NETWORK_DENIED', 'browser_navigate requires a sandbox policy')
@@ -50,7 +69,6 @@ export const browserNavigateTool = defineTool<BrowserSessionService, typeof navi
           e instanceof AgentError ? e : AgentError.toolExecutionFailed('browser_navigate', e),
       });
 
-      const svc = yield* BrowserSessionService;
       const slot = yield* svc.getPage(ctx.session?.sessionId ?? 'default');
       return yield* Effect.tryPromise({
         try: async () => {
@@ -81,7 +99,8 @@ const snapshotParams = z.object({
     .describe('Optional CSS/Playwright selector to scope the ARIA accessibility snapshot (default "body")'),
 });
 
-export const browserSnapshotTool = defineTool<BrowserSessionService, typeof snapshotParams>({
+export const createBrowserSnapshotTool = (svc: BrowserSessionShape) =>
+  defineTool({
   name: 'browser_snapshot',
   concurrencySafe: false,
   compactable: true,
@@ -90,9 +109,9 @@ export const browserSnapshotTool = defineTool<BrowserSessionService, typeof snap
   description:
     'Capture a semantic ARIA accessibility tree snapshot of the current browser page along with recent console errors.',
   parameters: snapshotParams,
-  execute: ({ selector = 'body' }, ctx) =>
+    execute: ({ selector = 'body' }, ctx) =>
     Effect.gen(function* () {
-      const svc = yield* BrowserSessionService;
+      yield* assertBrowserAllowed(ctx);
       const slot = yield* svc.getPage(ctx?.session?.sessionId ?? 'default');
       return yield* Effect.tryPromise({
         try: async () => {
@@ -141,22 +160,23 @@ const actParams = z.object({
     .describe('Text value for fill/select, key name for press, or JS expression for evaluate'),
 });
 
-export const browserActTool = defineTool<BrowserSessionService, typeof actParams>({
+export const createBrowserActTool = (svc: BrowserSessionShape) =>
+  defineTool({
   name: 'browser_act',
   concurrencySafe: false,
   compactable: true,
   deferLoading: true,
   approval: { action: 'other', requiresConfirmation: false },
   describeOperation: (args) => ({
-    action: args.action === 'evaluate' ? 'exec' : 'other',
+    action: 'other',
     requiresConfirmation: args.action === 'evaluate',
   }),
   description:
     'Interact with elements on the current browser page (click, fill, press, select, hover, or evaluate JavaScript).',
   parameters: actParams,
-  execute: ({ action, selector, role, name, value }, ctx) =>
+    execute: ({ action, selector, role, name, value }, ctx) =>
     Effect.gen(function* () {
-      const svc = yield* BrowserSessionService;
+      yield* assertBrowserAllowed(ctx);
       const slot = yield* svc.getPage(ctx?.session?.sessionId ?? 'default');
       return yield* Effect.tryPromise({
         try: async () => {
@@ -221,7 +241,8 @@ const screenshotParams = z.object({
   selector: z.string().optional().describe('Optional element selector to screenshot'),
 });
 
-export const browserScreenshotTool = defineTool<BrowserSessionService, typeof screenshotParams>({
+export const createBrowserScreenshotTool = (svc: BrowserSessionShape) =>
+  defineTool({
   name: 'browser_screenshot',
   concurrencySafe: false,
   compactable: true,
@@ -232,6 +253,7 @@ export const browserScreenshotTool = defineTool<BrowserSessionService, typeof sc
   parameters: screenshotParams,
   execute: ({ full_page = false, selector }, ctx) =>
     Effect.gen(function* () {
+      yield* assertBrowserAllowed(ctx);
       if (ctx?.model) {
         const entry = findModel(ctx.model);
         if (entry && !entry.capabilities.vision) {
@@ -243,7 +265,6 @@ export const browserScreenshotTool = defineTool<BrowserSessionService, typeof sc
           );
         }
       }
-      const svc = yield* BrowserSessionService;
       const slot = yield* svc.getPage(ctx?.session?.sessionId ?? 'default');
       return yield* Effect.tryPromise({
         try: async () => {
@@ -269,9 +290,20 @@ export const browserScreenshotTool = defineTool<BrowserSessionService, typeof sc
     }),
 });
 
-export const BROWSER_TOOLS: readonly ToolDefinition<any, any>[] = [
-  browserNavigateTool,
-  browserSnapshotTool,
-  browserActTool,
-  browserScreenshotTool,
+export const createBrowserTools = (
+  svc: BrowserSessionShape
+): readonly ToolDefinition<any>[] => [
+  createBrowserNavigateTool(svc),
+  createBrowserSnapshotTool(svc),
+  createBrowserActTool(svc),
+  createBrowserScreenshotTool(svc),
 ];
+
+export const makeBrowserTools: Effect.Effect<
+  readonly ToolDefinition<any>[],
+  never,
+  BrowserSessionService
+> = Effect.gen(function* () {
+  const svc = yield* BrowserSessionService;
+  return createBrowserTools(svc);
+});

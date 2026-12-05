@@ -23,7 +23,7 @@ export type ToolOutcome =
   | { readonly status: 'error'; readonly output: string }
   | { readonly status: 'denied'; readonly reason: string };
 
-export interface ToolDefinition<R = never, TArgs = unknown> {
+export interface ToolDefinition<TArgs = unknown> {
   name: string;
   /** 是否可与同批其它工具并发；省略即 false（fail-closed） */
   concurrencySafe?: boolean;
@@ -39,11 +39,11 @@ export interface ToolDefinition<R = never, TArgs = unknown> {
   describeOperation?: (args: TArgs) => ToolApprovalMetadata;
   description: string;
   parameters: z.ZodTypeAny;
-  execute: (args: TArgs, ctx?: ToolExecCtx) => Effect.Effect<ToolReturnValue, AgentError, R>;
+  execute: (args: TArgs, ctx?: ToolExecCtx) => Effect.Effect<ToolReturnValue, AgentError>;
 }
 
 /** 泛型工具构造辅助：按 zod schema 自动推导 execute / describeOperation 的 args 类型 */
-export function defineTool<R = never, TSchema extends z.ZodTypeAny = z.ZodTypeAny>(def: {
+export function defineTool<TSchema extends z.ZodTypeAny = z.ZodTypeAny>(def: {
   name: string;
   concurrencySafe?: boolean;
   compactable?: boolean;
@@ -56,8 +56,8 @@ export function defineTool<R = never, TSchema extends z.ZodTypeAny = z.ZodTypeAn
   execute: (
     args: z.infer<TSchema>,
     ctx?: ToolExecCtx
-  ) => Effect.Effect<ToolReturnValue, AgentError, R>;
-}): ToolDefinition<R, z.infer<TSchema>> {
+  ) => Effect.Effect<ToolReturnValue, AgentError>;
+}): ToolDefinition<z.infer<TSchema>> {
   return def;
 }
 

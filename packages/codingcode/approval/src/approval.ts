@@ -36,12 +36,13 @@ interface PipelineInput {
   readonly permissionMode: PermissionMode;
   readonly operation: ToolApprovalMetadata;
   readonly session: SessionKey;
+  readonly isRestrictedDelegate?: boolean;
 }
 
 function runPipeline(
   input: PipelineInput
 ): Effect.Effect<ApprovalDecision, never, HookService | EventSinkService | ApprovalWaitService> {
-  const { target, ruleEngine, permissionMode, operation, session } = input;
+  const { target, ruleEngine, permissionMode, operation, session, isRestrictedDelegate } = input;
   return Effect.gen(function* () {
     const hooks = yield* HookService;
     const layers: ApprovalLayerName[] = [];
@@ -76,7 +77,7 @@ function runPipeline(
       return yield* audit('RuleEngine', ruleResult);
     }
 
-    if (permissionMode === BYPASS_PERMISSION_MODE) {
+    if (permissionMode === BYPASS_PERMISSION_MODE && !isRestrictedDelegate) {
       return yield* audit('PermissionMode', { type: 'allow', source: 'permission-mode' });
     }
 
@@ -99,6 +100,25 @@ function runPipeline(
 
     if (!operation.requiresConfirmation) {
       return yield* audit('PermissionMode', { type: 'allow', source: 'permission-mode' });
+    }
+
+    // 受限沙箱下的委派子会话仅对由 OS/工作区沙箱约束的动作免交互放行，其余需人工确认动作确定性拒绝
+    if (isRestrictedDelegate) {
+      const sandboxBounded =
+        operation.action === 'file' ||
+        operation.action === 'exec' ||
+        operation.action === 'subagent';
+      return yield* audit(
+        'PermissionMode',
+        sandboxBounded
+          ? { type: 'allow', source: 'permission-mode' }
+          : {
+              type: 'deny',
+              reason:
+                'Operation requires interactive user approval and cannot run inside a restricted delegated subagent',
+              source: 'permission-mode',
+            }
+      );
     }
 
     const confirmResult = yield* userConfirmAsync({
@@ -144,6 +164,9 @@ export const ApprovalLayer = Layer.effect(
           permissionMode: request.permissionMode ?? ASK_BEFORE_EXEC_PERMISSION_MODE,
           operation: request.prepared.operation,
           session: request.session,
+          isRestrictedDelegate:
+            Boolean(request.delegated) &&
+            request.prepared.sandboxPolicy.enforcement === 'required',
         })
       );
 

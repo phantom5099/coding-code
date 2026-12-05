@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { readFile } from 'fs/promises';
 import { extname } from 'path';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool } from '@codingcode/tool';
 import { resolveFileTarget } from '@codingcode/sandbox';
-import { FileObservationService, sha256Hex } from './observation.js';
+import { type FileObservationShape, sha256Hex } from './observation.js';
 
 const BINARY_SNIFF_BYTES = 8192;
 const MAX_CHARS_PER_LINE = 2000;
@@ -26,7 +26,8 @@ function isProbablyBinary(buf: Buffer): boolean {
   return suspicious / sample.length > 0.3;
 }
 
-export const readFileTool = defineTool({
+export const createReadFileTool = (obs?: FileObservationShape) =>
+  defineTool({
   name: 'read_file',
   concurrencySafe: true,
   compactable: true,
@@ -56,7 +57,6 @@ export const readFileTool = defineTool({
           new AgentError('SANDBOX_PATH_DENIED', 'read_file requires a sandbox project path')
         );
       }
-      const obsOpt = yield* Effect.serviceOption(FileObservationService);
       const filePath = yield* Effect.tryPromise({
         try: () => resolveFileTarget(ctx.sandboxPolicy!, { path, operation: 'read' }),
         catch: (error) =>
@@ -67,8 +67,8 @@ export const readFileTool = defineTool({
         catch: (e) => AgentError.toolExecutionFailed('read_file', e),
       });
 
-      if (Option.isSome(obsOpt) && ctx.session.sessionId) {
-        obsOpt.value.record(ctx.session.sessionId, filePath, sha256Hex(raw));
+      if (obs && ctx.session.sessionId) {
+        obs.record(ctx.session.sessionId, filePath, sha256Hex(raw));
       }
 
       if (raw.length === 0) {

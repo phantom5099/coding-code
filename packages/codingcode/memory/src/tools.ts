@@ -81,4 +81,4 @@ export const memoryWriteTool = defineTool({
     }),
 });
 
-export const MEMORY_TOOLS: readonly ToolDefinition<any, any>[] = [memoryReadTool, memoryWriteTool];
+export const MEMORY_TOOLS: readonly ToolDefinition<any>[] = [memoryReadTool, memoryWriteTool];

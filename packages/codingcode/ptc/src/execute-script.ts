@@ -6,7 +6,9 @@ import { Effect } from 'effect';
 import { AgentError, normalizeToolReturn, textOf } from '@codingcode/util';
 import { localSandboxProvider, type SandboxPolicy } from '@codingcode/sandbox';
 import { defineTool, type ToolDefinition, type ToolExecCtx } from '@codingcode/tool';
-import { globTool, listDirTool, readFileTool, searchTool } from '@codingcode/fs';
+import { createReadFileTool, globTool, listDirTool, searchTool } from '@codingcode/fs';
+
+const readFileTool = createReadFileTool();
 
 const MAX_TOOL_CALLS = 200;
 const MAX_OUTPUT_BYTES = 30 * 1024;
@@ -349,4 +351,4 @@ export const executeScriptTool = defineTool({
     }),
 });
 
-export const PTC_TOOLS: readonly ToolDefinition<any, any>[] = [executeScriptTool];
+export const PTC_TOOLS: readonly ToolDefinition<any>[] = [executeScriptTool];

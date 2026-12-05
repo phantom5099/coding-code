@@ -1,29 +1,34 @@
-import { Layer, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime } from 'effect';
 import { HookLayer } from '@codingcode/hook';
 import { RulesLayer } from '@codingcode/rules';
-import { SKILL_TOOLS, SkillLayer } from '@codingcode/skill';
+import { SkillLayer, makeSkillTools } from '@codingcode/skill';
 import { LlmLayer } from '@codingcode/model';
 import { McpLayer } from '@codingcode/mcp';
-import { CHECKPOINT_TOOLS, CheckpointLayer } from '@codingcode/checkpoint';
+import { CheckpointLayer, makeCheckpointTools } from '@codingcode/checkpoint';
 import { ApprovalLayer, ApprovalWaitLayer } from '@codingcode/approval';
 import { EventSinkLayer } from '@codingcode/sink';
-import { TODO_TOOLS, TodoLayer } from '@codingcode/todo';
-import { ASKUSER_TOOLS, AskWaitLayer } from '@codingcode/askuser';
+import { TodoLayer, makeTodoTools } from '@codingcode/todo';
+import { AskWaitLayer, makeAskUserTools } from '@codingcode/askuser';
 import { SessionLayer } from '@codingcode/session';
-import { CORE_META_TOOLS, ToolExecutorLayer, makeToolRegistryLayer } from '@codingcode/tool';
-import { FS_TOOLS, FileObservationLayer } from '@codingcode/fs';
-import { BASH_TOOLS } from '@codingcode/bash';
-import { JOBS_TOOLS, JobRegistryLayer } from '@codingcode/jobs';
+import {
+  ToolExecutorLayer,
+  ToolRegistryLayer,
+  ToolRegistryService,
+  makeCoreMetaTools,
+} from '@codingcode/tool';
+import { FileObservationLayer, makeFsTools } from '@codingcode/fs';
+import { makeBashTools } from '@codingcode/bash';
+import { JobRegistryLayer, makeJobsTools } from '@codingcode/jobs';
 import { WEB_TOOLS } from '@codingcode/web';
-import { BROWSER_TOOLS, BrowserSessionLayer } from '@codingcode/browser';
+import { BrowserSessionLayer, makeBrowserTools } from '@codingcode/browser';
 import { PTC_TOOLS } from '@codingcode/ptc';
 import { ContextLayer } from '@codingcode/context';
 import { MEMORY_TOOLS, MemoryLayer } from '@codingcode/memory';
-import { AgentLayer, ToolEnvLayer } from '@codingcode/agent';
+import { AgentLayer } from '@codingcode/agent';
 import {
-  SUBAGENT_TOOLS,
   SubagentRunnerLayer,
   SubagentRunRegistryLayer,
+  makeSubagentTools,
 } from '@codingcode/subagent';
 import { TurnRegistryLayer } from '@codingcode/turn';
 import { MailboxLayer } from '@codingcode/mailbox';
@@ -54,24 +59,8 @@ const ApprovalWithDeps = ApprovalLayer.pipe(
   Layer.provide(Layer.mergeAll(HookLayer, EventSinkLayer, ApprovalWaitLayer))
 );
 
-const ToolRegistryWithTools = makeToolRegistryLayer([
-  ...CORE_META_TOOLS,
-  ...FS_TOOLS,
-  ...BASH_TOOLS,
-  ...JOBS_TOOLS,
-  ...WEB_TOOLS,
-  ...BROWSER_TOOLS,
-  ...PTC_TOOLS,
-  ...TODO_TOOLS,
-  ...ASKUSER_TOOLS,
-  ...SUBAGENT_TOOLS,
-  ...SKILL_TOOLS,
-  ...MEMORY_TOOLS,
-  ...CHECKPOINT_TOOLS,
-]);
-
 const ToolExecutorWithDeps = ToolExecutorLayer.pipe(
-  Layer.provide(Layer.mergeAll(HookLayer, ToolRegistryWithTools))
+  Layer.provide(Layer.mergeAll(HookLayer, ToolRegistryLayer))
 );
 const ContextWithDeps = ContextLayer.pipe(
   Layer.provide(Layer.mergeAll(SessionLayer, LlmLayer, EventSinkLayer, TurnWithDeps))
@@ -87,13 +76,10 @@ const AgentServiceLayers = Layer.mergeAll(
   MemoryWithDeps,
   CheckpointLayer,
   LlmLayer,
-  TurnWithDeps,
-  JobRegistryWithDeps
+  TurnWithDeps
 );
 
-const AgentWithDeps = AgentLayer.pipe(
-  Layer.provide(Layer.mergeAll(AgentServiceLayers, ToolEnvLayer))
-);
+const AgentWithDeps = AgentLayer.pipe(Layer.provide(AgentServiceLayers));
 
 const SubagentWithDeps = SubagentRunnerLayer.pipe(Layer.provide(AgentWithDeps));
 
@@ -110,13 +96,51 @@ const SubagentRunRegistryWithDeps = SubagentRunRegistryLayer.pipe(
   )
 );
 
+const BuiltinToolsLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* ToolRegistryService;
+    const groups = yield* Effect.all([
+      makeCoreMetaTools,
+      makeFsTools,
+      makeBashTools,
+      makeJobsTools,
+      Effect.succeed(WEB_TOOLS),
+      makeBrowserTools,
+      Effect.succeed(PTC_TOOLS),
+      makeTodoTools,
+      makeAskUserTools,
+      makeSubagentTools,
+      makeSkillTools,
+      Effect.succeed(MEMORY_TOOLS),
+      makeCheckpointTools,
+    ]);
+    for (const group of groups) {
+      registry.register(...group);
+    }
+  })
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      ToolRegistryLayer,
+      InfraLayer,
+      SessionLayer,
+      ToolExecutorWithDeps,
+      CheckpointLayer,
+      JobRegistryWithDeps,
+      TurnWithDeps,
+      SubagentRunRegistryWithDeps
+    )
+  )
+);
+
 export const AppLayer = Layer.mergeAll(
   InfraLayer,
   LlmLayer,
   ApprovalWithDeps,
   SessionLayer,
-  ToolRegistryWithTools,
+  ToolRegistryLayer,
   ToolExecutorWithDeps,
+  BuiltinToolsLayer,
   ContextWithDeps,
   MemoryWithDeps,
   CheckpointLayer,

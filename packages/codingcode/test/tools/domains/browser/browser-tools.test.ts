@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 import {
-  BrowserSessionService,
-  browserActTool,
-  browserNavigateTool,
-  browserScreenshotTool,
-  browserSnapshotTool,
+  createBrowserActTool,
+  createBrowserNavigateTool,
+  createBrowserScreenshotTool,
+  createBrowserSnapshotTool,
 } from '@codingcode/browser';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
 
@@ -68,7 +67,7 @@ function makeMockBrowserLayer(opts?: {
     isClosed: () => false,
   };
 
-  const layer = Layer.succeed(BrowserSessionService, {
+  const svc = {
     getPage: () =>
       Effect.succeed({
         context: {} as any,
@@ -81,28 +80,32 @@ function makeMockBrowserLayer(opts?: {
         },
       }),
     disposeSession: () => Effect.void,
-  });
+  };
 
-  return { actions, layer };
+  return {
+    actions,
+    browserActTool: createBrowserActTool(svc),
+    browserNavigateTool: createBrowserNavigateTool(svc),
+    browserScreenshotTool: createBrowserScreenshotTool(svc),
+    browserSnapshotTool: createBrowserSnapshotTool(svc),
+  };
 }
 
 describe('browser tools sandbox enforcement, ARIA snapshot, actions, and screenshots', () => {
   it('blocks browser_navigate under no-network sandbox and blocks cross-host redirects outside allowlist', async () => {
-    const { actions, layer } = makeMockBrowserLayer({
+    const { actions, browserNavigateTool } = makeMockBrowserLayer({
       redirectToUrl: 'https://evil.example.org/steal',
     });
 
     const noNetExit = await Effect.runPromiseExit(
-      browserNavigateTool
-        .execute(
-          { url: 'https://allowed.example.com/start' },
-          {
-            session: { cwd: process.cwd(), sessionId: 'b-1' },
-            model: 'test-model',
-            sandboxPolicy: testSandboxPolicy(process.cwd(), 'workspace-write'),
-          }
-        )
-        .pipe(Effect.provide(layer))
+      browserNavigateTool.execute(
+        { url: 'https://allowed.example.com/start' },
+        {
+          session: { cwd: process.cwd(), sessionId: 'b-1' },
+          model: 'test-model',
+          sandboxPolicy: testSandboxPolicy(process.cwd(), 'workspace-write'),
+        }
+      )
     );
     expect(noNetExit._tag).toBe('Failure');
     expect(actions).toHaveLength(0);
@@ -116,22 +119,25 @@ describe('browser tools sandbox enforcement, ARIA snapshot, actions, and screens
       },
     };
     const redirectExit = await Effect.runPromiseExit(
-      browserNavigateTool
-        .execute(
-          { url: 'https://allowed.example.com/start' },
-          {
-            session: { cwd: process.cwd(), sessionId: 'b-1' },
-            model: 'test-model',
-            sandboxPolicy: allowlistPolicy,
-          }
-        )
-        .pipe(Effect.provide(layer))
+      browserNavigateTool.execute(
+        { url: 'https://allowed.example.com/start' },
+        {
+          session: { cwd: process.cwd(), sessionId: 'b-1' },
+          model: 'test-model',
+          sandboxPolicy: allowlistPolicy,
+        }
+      )
     );
     expect(redirectExit._tag).toBe('Failure');
   });
 
   it('captures ARIA snapshot with drained console errors and executes role/selector/evaluate actions', async () => {
-    const { actions, layer } = makeMockBrowserLayer({
+    const {
+      actions,
+      browserActTool,
+      browserScreenshotTool,
+      browserSnapshotTool,
+    } = makeMockBrowserLayer({
       initialConsoleErrors: ['[pageerror] ReferenceError: foo is not defined'],
     });
     const ctx = {
@@ -140,32 +146,26 @@ describe('browser tools sandbox enforcement, ARIA snapshot, actions, and screens
       sandboxPolicy: testSandboxPolicy(process.cwd(), 'unrestricted'),
     };
 
-    const snap = (await Effect.runPromise(
-      browserSnapshotTool.execute({}, ctx).pipe(Effect.provide(layer))
-    )) as string;
+    const snap = (await Effect.runPromise(browserSnapshotTool.execute({}, ctx))) as string;
     expect(snap).toContain('button "Submit"');
     expect(snap).toContain('ReferenceError: foo is not defined');
 
-    const secondSnap = (await Effect.runPromise(
-      browserSnapshotTool.execute({}, ctx).pipe(Effect.provide(layer))
-    )) as string;
+    const secondSnap = (await Effect.runPromise(browserSnapshotTool.execute({}, ctx))) as string;
     expect(secondSnap).not.toContain('ReferenceError');
 
     await Effect.runPromise(
-      browserActTool
-        .execute({ action: 'click', role: 'button', name: 'Submit' }, ctx)
-        .pipe(Effect.provide(layer))
+      browserActTool.execute({ action: 'click', role: 'button', name: 'Submit' }, ctx)
     );
     expect(actions).toContain('role:button:Submit');
     expect(actions).toContain('click');
 
     const missingTargetExit = await Effect.runPromiseExit(
-      browserActTool.execute({ action: 'click' }, ctx).pipe(Effect.provide(layer))
+      browserActTool.execute({ action: 'click' }, ctx)
     );
     expect(missingTargetExit._tag).toBe('Failure');
 
     const shotParts = await Effect.runPromise(
-      browserScreenshotTool.execute({ full_page: true }, ctx).pipe(Effect.provide(layer))
+      browserScreenshotTool.execute({ full_page: true }, ctx)
     );
     expect(Array.isArray(shotParts)).toBe(true);
     const media = (shotParts as any[]).find((p) => p.type === 'media');

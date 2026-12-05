@@ -36,14 +36,3 @@ export interface AgentShape {
 }
 
 export class AgentService extends Context.Tag('AgentService')<AgentService, AgentShape>() {}
-
-export interface ToolEnv {
-  provide<R, E, A>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, never>;
-}
-
-export class ToolEnvPort extends Context.Tag('AgentToolEnvPort')<
-  ToolEnvPort,
-  {
-    getToolEnv(): Effect.Effect<ToolEnv>;
-  }
->() {}
