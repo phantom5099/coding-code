@@ -7,10 +7,10 @@ import { HookService } from '@codingcode/hook';
 import { TurnRegistryService } from '@codingcode/turn';
 import {
   SubagentRunRegistryService,
-  resumeAgentTool,
-  sendMessageTool,
-  interruptAgentTool,
-  listAgentsTool,
+  createResumeAgentTool,
+  createSendMessageTool,
+  createInterruptAgentTool,
+  createListAgentsTool,
 } from '@codingcode/subagent';
 import { SUBAGENT_MESSAGE_PREFIX } from '@codingcode/session';
 import { computePaths } from '@codingcode/session';
@@ -161,6 +161,40 @@ function turnLayer(children: ChildRecord[]) {
   } as any);
   return { interrupted, layer };
 }
+
+const resumeAgentTool = {
+  execute: (args: Parameters<ReturnType<typeof createResumeAgentTool>['execute']>[0], c?: ToolExecCtx) =>
+    Effect.gen(function* () {
+      const hooks = yield* HookService;
+      const subagents = yield* SubagentRunRegistryService;
+      return yield* createResumeAgentTool({ hooks, subagents }).execute(args, c);
+    }),
+};
+
+const sendMessageTool = {
+  execute: (args: Parameters<ReturnType<typeof createSendMessageTool>['execute']>[0], c?: ToolExecCtx) =>
+    Effect.gen(function* () {
+      const mailbox = yield* MailboxService;
+      const session = yield* SessionService;
+      return yield* createSendMessageTool({ mailbox, session }).execute(args, c);
+    }),
+};
+
+const interruptAgentTool = {
+  execute: (args: Parameters<ReturnType<typeof createInterruptAgentTool>['execute']>[0], c?: ToolExecCtx) =>
+    Effect.gen(function* () {
+      const turn = yield* TurnRegistryService;
+      return yield* createInterruptAgentTool(turn).execute(args, c);
+    }),
+};
+
+const listAgentsTool = {
+  execute: (args: Parameters<ReturnType<typeof createListAgentsTool>['execute']>[0], c?: ToolExecCtx) =>
+    Effect.gen(function* () {
+      const turn = yield* TurnRegistryService;
+      return yield* createListAgentsTool(turn).execute(args, c);
+    }),
+};
 
 // ---------------------------------------------------------------- resume_agent
 

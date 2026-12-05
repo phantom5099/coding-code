@@ -27,7 +27,7 @@ Coding Code 按三层解耦构建：
 ```text
 组合根与入口      app (layer.ts 装配 + cli.ts 启动) ──► http (@effect/platform 路由与 SSE)
                                 │
-编排与调度        subagent (角色/Worktree 子会话与回注)   scheduler (automations.yaml 热重载调度)
+编排与调度        subagent (后台子会话委派与回注)            scheduler (automations.yaml 热重载调度)
                                 └──────────┬───────────┘
                                            ▼
 核心循环          agent (手写 ReAct Loop · 系统提示词组装 · step 边界吸收)
@@ -108,11 +108,10 @@ POST /api/sessions/:id/messages
 
 子智能体复用同一套 `AgentService.runTurn` 独立子会话，并与 `@codingcode/jobs` 后台命令任务共用同一条持久化唤醒通道。
 
-### 5.1 角色裁剪、Worktree 隔离与批量派发
+### 5.1 并发委派、批量派发与长报告归档
 
 1. 父会话调用 `spawn_agent` 或 `spawn_agents_batch` 时，先经过 `agent.subagent.spawn.before` 决策钩子与并发闸检查（`runningChildren(parent) < subagent.maxBackground`，默认 `4`）。
-2. `explorer` 与 `reviewer` 角色自动裁剪为只读工具白名单并锁定 `read-only + 禁网` 沙箱；`worker` 角色在指定 `isolation: 'worktree'` 时自动在会话数据目录下创建分离 HEAD 的 Git 工作树，终态若无任何改动自动清理，若有修改或提交则保留路径并在汇报中返回。
-3. 后台消费协程累加子会话输出，超过 `4000` token 预算时将全文归档至同目录 `.final-report.md` 并在回注正文中附带路径。
+2. 后台消费协程累加子会话输出，超过 `4000` token 预算时将全文归档至同目录 `.final-report.md` 并在回注正文中附带路径。
 
 ### 5.2 后台命令任务（`@codingcode/jobs`）
 
@@ -130,4 +129,4 @@ POST /api/sessions/:id/messages
 ### 5.4 扁平谱系存储与沙箱继承
 
 - **扁平转录目录**：无论子智能体嵌套多少层，`SessionLineage.parentChain` 末位始终记录顶层主会话 ID，所有后代转录统一存放在 `sessions/<rootSessionId>/subagents/<childSessionId>.jsonl`。
-- **权限与沙箱边界**：子会话执行时的沙箱策略受父会话 `SandboxPolicy` 约束，模式等级严禁高于父会话（`MODE_RANK[child] <= MODE_RANK[parent]`）；父会话删除或收到停止子智能体请求时，通过 `turn.stopChildren(parentSessionId)` 级联中断所有活跃子会话。
+- **权限与沙箱边界**：子会话无独立交互审批通道，启动时继承不高于父会话的固定沙箱模式上限（`MODE_RANK[child] <= MODE_RANK[parent]`，剥离父会话临时目录授权并继续执行 `tool.approval.pre` 决策钩子）——沙箱边界内的文件读写与受限命令操作免确认放行，跨出沙箱边界、显式沙箱提权、受限父会话下的外连网络/无头浏览器/非只读 MCP 调用及直接向用户提问（`ask_user`）均确定性拒绝并交由父会话处理；父会话删除或收到停止子智能体请求时，通过 `turn.stopChildren(parentSessionId)` 级联中断所有活跃子会话。

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { defineTool } from '@codingcode/tool';
 import { AgentError } from '@codingcode/util';
-import { TurnRegistryService, type WaitOutcome } from '@codingcode/turn';
+import type { TurnRegistryService, WaitOutcome } from '@codingcode/turn';
 
 export const SUBAGENT_WAIT_MIN_MS = 10_000;
 export const SUBAGENT_WAIT_DEFAULT_MS = 30_000;
@@ -26,7 +27,8 @@ const waitParams = z.object({
     .describe('upper bound for this wait, clamped to [10000, 3600000]; default 30000'),
 });
 
-export const waitAgentTool = defineTool<TurnRegistryService, typeof waitParams>({
+export const createWaitAgentTool = (turn: Context.Tag.Service<typeof TurnRegistryService>) =>
+  defineTool({
   name: 'wait_agent',
   concurrencySafe: true,
   description:
@@ -34,7 +36,6 @@ export const waitAgentTool = defineTool<TurnRegistryService, typeof waitParams>(
   parameters: waitParams,
   execute: ({ session_ids, return_when = 'all', timeoutMs }, ctx) =>
     Effect.gen(function* () {
-      const turn = yield* TurnRegistryService;
       const clamped = Math.min(
         Math.max(timeoutMs ?? SUBAGENT_WAIT_DEFAULT_MS, SUBAGENT_WAIT_MIN_MS),
         SUBAGENT_WAIT_MAX_MS

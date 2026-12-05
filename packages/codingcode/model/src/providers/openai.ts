@@ -5,7 +5,12 @@ import type { AgentError } from '@codingcode/util';
 import { mapLlmError } from '../errors.js';
 import type { LLMClient, LLMRequest, LLMResponse, LLMStreamPart } from '../types.js';
 import type { SelectableModel } from '../catalog.js';
-import { convertMessages, convertTools, toTokenUsage } from './shared.js';
+import {
+  convertMessages,
+  convertTools,
+  createToolNameCodec,
+  toTokenUsage,
+} from './shared.js';
 
 function reasoningOptions(
   req: LLMRequest,
@@ -39,11 +44,18 @@ export class OpenAIProvider implements LLMClient {
   complete(req: LLMRequest): Effect.Effect<LLMResponse, AgentError> {
     return Effect.tryPromise({
       try: async () => {
+        const toolNameCodec = createToolNameCodec(req.tools, req.messages);
         const result = await generateText({
           model: this.model,
           system: req.system,
-          messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
-          tools: convertTools(req.tools),
+          messages: convertMessages(req.messages, {
+            vision: this.entry.capabilities.vision,
+            toolNameCodec,
+          }),
+          tools: convertTools(req.tools, {
+            allowStrict: this.entry.provider === 'openai',
+            toolNameCodec,
+          }),
           providerOptions: reasoningOptions(req, this.entry),
           stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,
           abortSignal: req.signal,
@@ -63,7 +75,7 @@ export class OpenAIProvider implements LLMClient {
             result.toolCalls.length > 0
               ? result.toolCalls.map((tc) => ({
                   id: tc.toolCallId,
-                  name: tc.toolName,
+                  name: toolNameCodec.fromWire(tc.toolName),
                   arguments: (tc.input ?? {}) as Record<string, unknown>,
                 }))
               : undefined,
@@ -90,11 +102,18 @@ export class OpenAIProvider implements LLMClient {
       })();
     }
 
+    const toolNameCodec = createToolNameCodec(req.tools, req.messages);
     const result = streamText({
       model: this.model,
       system: req.system,
-      messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
-      tools: convertTools(req.tools),
+      messages: convertMessages(req.messages, {
+        vision: this.entry.capabilities.vision,
+        toolNameCodec,
+      }),
+      tools: convertTools(req.tools, {
+        allowStrict: this.entry.provider === 'openai',
+        toolNameCodec,
+      }),
       providerOptions: reasoningOptions(req, this.entry),
       stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,
       abortSignal: req.signal,
@@ -113,7 +132,7 @@ export class OpenAIProvider implements LLMClient {
             yield {
               type: 'tool_call',
               id: part.toolCallId,
-              name: part.toolName,
+              name: toolNameCodec.fromWire(part.toolName),
               arguments: (part.input ?? {}) as Record<string, unknown>,
             };
             break;

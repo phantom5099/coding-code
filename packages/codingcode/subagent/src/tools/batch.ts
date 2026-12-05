@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { loadConfig } from '@codingcode/infra';
 import { defineTool } from '@codingcode/tool';
-import { HOOK_POINT, HookService } from '@codingcode/hook';
-import { TurnRegistryService } from '@codingcode/turn';
-import { SubagentRunRegistryService } from '../registry.js';
+import { HOOK_POINT, type HookService } from '@codingcode/hook';
+import type { TurnRegistryService } from '@codingcode/turn';
+import type { SubagentRunRegistryShape } from '../registry.js';
+
+export interface SpawnAgentsBatchDeps {
+  readonly hooks: Context.Tag.Service<typeof HookService>;
+  readonly subagents: SubagentRunRegistryShape;
+  readonly turn: Context.Tag.Service<typeof TurnRegistryService>;
+}
 
 function interpolatePrompt(template: string, item: Record<string, unknown>, index: number): string {
   const withFields = template.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
@@ -28,10 +35,6 @@ const batchParams = z.object({
     .string()
     .min(1)
     .describe('Prompt template using {{field}} placeholders (or {{item}} for JSON)'),
-  role: z
-    .enum(['explorer', 'worker', 'reviewer'])
-    .optional()
-    .describe('Role applied to every spawned subagent (default "explorer")'),
   max_concurrency: z
     .number()
     .int()
@@ -41,21 +44,16 @@ const batchParams = z.object({
     .describe('Maximum subagents to launch concurrently, bounded by subagent.maxBackground'),
 });
 
-export const spawnAgentsBatchTool = defineTool<
-  HookService | SubagentRunRegistryService | TurnRegistryService,
-  typeof batchParams
->({
+export const createSpawnAgentsBatchTool = ({ hooks, subagents, turn }: SpawnAgentsBatchDeps) =>
+  defineTool({
   name: 'spawn_agents_batch',
   concurrencySafe: true,
   approval: { action: 'subagent', requiresConfirmation: true },
   description:
     'Fan out homogeneous tasks across multiple subagents from an array of items and a prompt_template, returning all spawned session_ids for wait_agent.',
   parameters: batchParams,
-  execute: ({ items, prompt_template, role = 'explorer', max_concurrency = 4 }, ctx) =>
+  execute: ({ items, prompt_template, max_concurrency = 4 }, ctx) =>
     Effect.gen(function* () {
-      const hooks = yield* HookService;
-      const subagents = yield* SubagentRunRegistryService;
-      const turn = yield* TurnRegistryService;
       const parent = ctx?.session;
       if (!ctx || !parent?.cwd || !ctx.sandboxPolicy) {
         return yield* Effect.fail(
@@ -82,7 +80,7 @@ export const spawnAgentsBatchTool = defineTool<
 
       for (let idx = 0; idx < toLaunch.length; idx++) {
         const item = toLaunch[idx]!;
-        const agentName = `${role}-${idx + 1}`;
+        const agentName = `batch-${idx + 1}`;
         const prompt = interpolatePrompt(prompt_template, item, idx);
         const decision = yield* hooks.emitDecision(HOOK_POINT.AGENT_SUBAGENT_SPAWN_BEFORE, {
           agentName,
@@ -104,7 +102,6 @@ export const spawnAgentsBatchTool = defineTool<
           agentName,
           description: `batch item ${idx + 1}/${items.length}`,
           model: ctx.model,
-          role,
           parent,
           parentPermissionMode: ctx.permissionMode ?? 'askBeforeExec',
           parentPolicy: ctx.sandboxPolicy,

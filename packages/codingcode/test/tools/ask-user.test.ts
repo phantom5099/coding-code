@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Effect, Exit, Fiber, Layer, ManagedRuntime } from 'effect';
-import { askUserTool, AskWaitService, AskWaitLayer, type AskAnswer } from '@codingcode/askuser';
+import { createAskUserTool, AskWaitService, AskWaitLayer, type AskAnswer } from '@codingcode/askuser';
 import { EventSinkService } from '@codingcode/sink';
 import type { FrameBody } from '@codingcode/sink';
 
@@ -17,6 +17,13 @@ const SinkMockLayer = Layer.succeed(EventSinkService, {
 } as any);
 
 const rt = ManagedRuntime.make(Layer.mergeAll(AskWaitLayer, SinkMockLayer));
+const askUserTool = await rt.runPromise(
+  Effect.gen(function* () {
+    const wait = yield* AskWaitService;
+    const sink = yield* EventSinkService;
+    return createAskUserTool({ wait, sink });
+  })
+);
 
 beforeEach(() => {
   frames.length = 0;

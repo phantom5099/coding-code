@@ -192,10 +192,25 @@ export const TurnRegistryLayer = Layer.effect(
 
       stopChildren: (parentSessionId) =>
         Effect.sync(() => {
+          const descendants = new Set<string>();
+          let added = true;
+          while (added) {
+            added = false;
+            for (const [id, rec] of records) {
+              if (descendants.has(id)) continue;
+              if (
+                rec.parentSessionId === parentSessionId ||
+                (rec.parentSessionId && descendants.has(rec.parentSessionId))
+              ) {
+                descendants.add(id);
+                added = true;
+              }
+            }
+          }
           let stopped = 0;
-          for (const rec of records.values()) {
-            if (rec.parentSessionId !== parentSessionId || rec.state !== 'running') continue;
-            if (!rec.stop || rec.stopping) continue;
+          for (const id of descendants) {
+            const rec = records.get(id);
+            if (!rec || rec.state !== 'running' || !rec.stop || rec.stopping) continue;
             rec.stopping = true;
             rec.stop();
             stopped++;
@@ -228,9 +243,18 @@ export const TurnRegistryLayer = Layer.effect(
 
       dispose: (sessionId) =>
         Effect.sync(() => {
-          records.delete(sessionId);
-          for (const [id, rec] of records)
-            if (rec.parentSessionId === sessionId) records.delete(id);
+          const toDelete = new Set<string>([sessionId]);
+          let added = true;
+          while (added) {
+            added = false;
+            for (const [id, rec] of records) {
+              if (!toDelete.has(id) && rec.parentSessionId && toDelete.has(rec.parentSessionId)) {
+                toDelete.add(id);
+                added = true;
+              }
+            }
+          }
+          for (const id of toDelete) records.delete(id);
         }),
     };
   })

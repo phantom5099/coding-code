@@ -117,18 +117,47 @@ export function resolveSandboxPolicy(context: SandboxPolicyContext): SandboxReso
 
   if (requireEscalated) {
     if (requested !== 'danger-full-access' && requested !== 'unrestricted') {
-      mode = 'danger-full-access';
       if (context.permissionMode === 'askBeforeExec') {
+        mode = 'danger-full-access';
         needsEscalation = true;
         justification =
           context.operation?.justification ??
           'This command requested elevated access outside the default workspace/network sandbox.';
+      } else if (context.permissionMode === 'unrestricted') {
+        mode = 'unrestricted';
+      } else {
+        return {
+          kind: 'deny',
+          reason: `escalated sandbox access cannot widen fixed ${requested} sandbox without interactive approval`,
+        };
       }
     }
   } else if (nonReadOnlyMcp && requested === 'read-only') {
     return {
       kind: 'deny',
       reason: 'Non-read-only MCP operation is not allowed in read-only sandbox',
+    };
+  } else if (
+    nonReadOnlyMcp &&
+    parent &&
+    parent.enforcement === 'required' &&
+    context.permissionMode !== 'askBeforeExec'
+  ) {
+    return {
+      kind: 'deny',
+      reason:
+        'Non-read-only MCP operation requires interactive approval and cannot run in a restricted delegated subagent',
+    };
+  } else if (
+    parent &&
+    parent.network.mode === 'none' &&
+    context.permissionMode !== 'askBeforeExec' &&
+    (context.operation?.network !== undefined || context.operation?.action === 'network')
+  ) {
+    return {
+      kind: 'deny',
+      reason:
+        'Network access requires interactive approval and cannot widen a network-disabled parent sandbox in a delegated subagent',
     };
   } else if (requiresWrite && requested === 'read-only') {
     if (context.permissionMode === 'askBeforeExec') {

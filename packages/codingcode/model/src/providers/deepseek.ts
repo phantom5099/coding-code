@@ -3,9 +3,20 @@ import type { LanguageModelV3, SharedV3ProviderOptions } from '@ai-sdk/provider'
 import { Effect } from 'effect';
 import type { AgentError } from '@codingcode/util';
 import { mapLlmError } from '../errors.js';
-import type { LLMClient, LLMRequest, LLMResponse, LLMStreamPart } from '../types.js';
+import type {
+  LLMClient,
+  LLMRequest,
+  LLMResponse,
+  LLMStreamPart,
+  ToolDescription,
+} from '../types.js';
 import type { SelectableModel } from '../catalog.js';
-import { convertMessages, convertTools, toTokenUsage } from './shared.js';
+import {
+  convertMessages,
+  convertTools,
+  createToolNameCodec,
+  toTokenUsage,
+} from './shared.js';
 
 function reasoningOptions(
   req: LLMRequest,
@@ -22,6 +33,15 @@ function reasoningOptions(
       ...(level ? { reasoningEffort: level } : {}),
     },
   };
+}
+
+// @ai-sdk/deepseek 仅在 /beta 地址且请求内全部工具均支持 strict 时允许下发 strict: true
+function supportsDeepSeekStrictTools(
+  baseUrl: string,
+  tools?: readonly ToolDescription[]
+): boolean {
+  if (!baseUrl.replace(/\/+$/, '').endsWith('/beta')) return false;
+  return Boolean(tools && tools.length > 0 && tools.every((t) => t.strict === true));
 }
 
 export class DeepSeekProvider implements LLMClient {
@@ -43,11 +63,16 @@ export class DeepSeekProvider implements LLMClient {
   complete(req: LLMRequest): Effect.Effect<LLMResponse, AgentError> {
     return Effect.tryPromise({
       try: async () => {
+        const allowStrict = supportsDeepSeekStrictTools(this.entry.base_url, req.tools);
+        const toolNameCodec = createToolNameCodec(req.tools, req.messages);
         const result = await generateText({
           model: this.model,
           system: req.system,
-          messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
-          tools: convertTools(req.tools),
+          messages: convertMessages(req.messages, {
+            vision: this.entry.capabilities.vision,
+            toolNameCodec,
+          }),
+          tools: convertTools(req.tools, { allowStrict, toolNameCodec }),
           providerOptions: reasoningOptions(req, this.entry),
           stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,
           abortSignal: req.signal,
@@ -67,7 +92,7 @@ export class DeepSeekProvider implements LLMClient {
             result.toolCalls.length > 0
               ? result.toolCalls.map((tc) => ({
                   id: tc.toolCallId,
-                  name: tc.toolName,
+                  name: toolNameCodec.fromWire(tc.toolName),
                   arguments: (tc.input ?? {}) as Record<string, unknown>,
                 }))
               : undefined,
@@ -80,11 +105,16 @@ export class DeepSeekProvider implements LLMClient {
 
   completeStream(req: LLMRequest): AsyncIterable<LLMStreamPart> {
     const providerName = this.entry.provider;
+    const allowStrict = supportsDeepSeekStrictTools(this.entry.base_url, req.tools);
+    const toolNameCodec = createToolNameCodec(req.tools, req.messages);
     const result = streamText({
       model: this.model,
       system: req.system,
-      messages: convertMessages(req.messages, { vision: this.entry.capabilities.vision }),
-      tools: convertTools(req.tools),
+      messages: convertMessages(req.messages, {
+        vision: this.entry.capabilities.vision,
+        toolNameCodec,
+      }),
+      tools: convertTools(req.tools, { allowStrict, toolNameCodec }),
       providerOptions: reasoningOptions(req, this.entry),
       stopWhen: req.maxSteps ? stepCountIs(req.maxSteps) : undefined,
       abortSignal: req.signal,
@@ -103,7 +133,7 @@ export class DeepSeekProvider implements LLMClient {
             yield {
               type: 'tool_call',
               id: part.toolCallId,
-              name: part.toolName,
+              name: toolNameCodec.fromWire(part.toolName),
               arguments: (part.input ?? {}) as Record<string, unknown>,
             };
             break;

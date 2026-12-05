@@ -16,7 +16,7 @@ Coding Code 的全局配置存放在 `~/.codingcode/`，项目级配置存放在
 | `skills/` | `~/.codingcode/skills/`<br>`<project>/.codingcode/skills/` | 全局 + 项目（含内置技能） | `SKILL.md` 技能包目录 | [hooks-and-skills.md](hooks-and-skills.md) |
 | `memory.md` | `<project>/.codingcode/memory.md` | 项目 | 跨会话长期记忆 Markdown 文件 | [session-and-memory.md](session-and-memory.md) |
 | `automations.yaml` | `~/.codingcode/automations.yaml` | 全局 | Cron 定时自动化任务定义（支持文件变更热重载） | [session-and-memory.md](session-and-memory.md) |
-| `project/` | `~/.codingcode/project/<encoded-cwd>/` | 按工作区隔离 | 会话 JSONL 转录与任务进度（`sessions/`）、后台任务溢出日志（`sessions/<id>/jobs/`）、子智能体隔离工作树（`worktrees/`）、多模态资产（`assets/`）与 Shadow Git 检查点仓库 | [session-and-memory.md](session-and-memory.md) |
+| `project/` | `~/.codingcode/project/<encoded-cwd>/` | 按工作区隔离 | 会话 JSONL 转录与任务进度（`sessions/`）、后台任务溢出日志（`sessions/<id>/jobs/`）、多模态资产（`assets/`）与 Shadow Git 检查点仓库 | [session-and-memory.md](session-and-memory.md) |
 
 ---
 

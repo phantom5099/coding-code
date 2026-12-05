@@ -5,7 +5,6 @@ import type {
   ToolCatalog,
   ToolDefinition,
   ToolExecCtx,
-  ToolReturnValue,
 } from './types.js';
 import type { McpToolSpec } from '@codingcode/mcp';
 import { AgentError } from '@codingcode/util';
@@ -44,7 +43,7 @@ function specToDefinition(spec: McpToolSpec, deferLoading: boolean): ToolDefinit
 }
 
 export function createToolCatalog(
-  definitions: readonly ToolDefinition<any, any>[] = [],
+  definitions: readonly ToolDefinition<any>[] = [],
   mcpTools: McpToolSpec[] = [],
   opts?: CreateToolCatalogOptions
 ): ToolCatalog {
@@ -63,7 +62,7 @@ export function createToolCatalog(
     if (!deferUnactivated) return visible.map(describeToolDefinition);
 
     const deferredSummaries: string[] = [];
-    const activeDefs: ToolDefinition<any, any>[] = [];
+    const activeDefs: ToolDefinition<any>[] = [];
     for (const def of visible) {
       if (def.deferLoading && !activated.has(def.name) && def.name !== 'tool_search') {
         const brief = def.description.split('.')[0]?.trim() || def.name;
@@ -120,8 +119,7 @@ export function createToolCatalog(
           definition.describeOperation ?? (() => definition.approval ?? { action: 'other' }),
         parse: (args: unknown) =>
           (definition.parameters.parse(args) ?? {}) as Record<string, unknown>,
-        execute: (args: unknown, ctx?: ToolExecCtx) =>
-          definition.execute(args, ctx) as Effect.Effect<ToolReturnValue, AgentError>,
+        execute: (args: unknown, ctx?: ToolExecCtx) => definition.execute(args, ctx),
       };
     },
     searchDeferred,

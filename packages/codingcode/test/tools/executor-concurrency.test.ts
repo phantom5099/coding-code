@@ -8,7 +8,7 @@ import { HookService } from '@codingcode/hook';
 import { TodoService } from '@codingcode/todo';
 import { McpService } from '@codingcode/mcp';
 import { SubagentRunRegistryService, SubagentRunnerService } from '@codingcode/subagent';
-import { ALL_BUILTIN_TOOLS } from '../helpers/builtin-tools.js';
+import { ALL_BUILTIN_TOOLS, createStubBuiltinTools } from '../helpers/builtin-tools.js';
 import type { ToolCall } from '@codingcode/model';
 import type { TodoItem } from '@codingcode/todo';
 import type { ToolResult } from '@codingcode/tool';
@@ -100,7 +100,14 @@ function makeHarness(): Harness {
 
   h.layers = Layer.mergeAll(
     Layer.succeed(HookService, hooks as any),
-    makeToolRegistryLayer(ALL_BUILTIN_TOOLS),
+    makeToolRegistryLayer(
+      createStubBuiltinTools({
+        hooks: hooks as any,
+        todo: todo as any,
+        mcp: mcp as any,
+        subagents: registry as any,
+      })
+    ),
     Layer.succeed(TodoService, todo as any),
     Layer.succeed(McpService, mcp as any),
     Layer.succeed(SubagentRunnerService, runner as any),

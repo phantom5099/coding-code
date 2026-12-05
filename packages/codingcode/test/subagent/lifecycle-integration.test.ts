@@ -7,7 +7,6 @@ import { tmpdir } from 'os';
 import { useTempHome } from '../helpers/temp-home.js';
 import { projectBaseDir } from '../helpers/project-base.js';
 import { AgentLayer } from '@codingcode/agent';
-import { ToolEnvLayer } from '@codingcode/agent';
 import { SubagentRunnerLayer } from '@codingcode/subagent';
 import {
   SubagentRunRegistryLayer,
@@ -158,8 +157,7 @@ const Deps = Layer.mergeAll(
     read: () => [],
     write: () => {},
     dispose: () => Effect.void,
-  } as any),
-  ToolEnvLayer
+  } as any)
 );
 
 const AgentWired = AgentLayer.pipe(Layer.provide(Deps as any));

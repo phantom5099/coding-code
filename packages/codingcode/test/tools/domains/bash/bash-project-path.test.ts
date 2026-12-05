@@ -4,8 +4,10 @@ import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
-import { bashTool } from '@codingcode/bash';
+import { createBashTool } from '@codingcode/bash';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
+
+const bashTool = createBashTool();
 
 describe('tools/domains/bash projectPath isolation', () => {
   let globalDir: string;

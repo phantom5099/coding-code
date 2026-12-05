@@ -3,14 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { Effect, Layer, ManagedRuntime } from 'effect';
-import { bashTool } from '@codingcode/bash';
+import { createBashTool } from '@codingcode/bash';
 import {
   JobRegistryLayer,
   JobRegistryService,
   Utf8RingBuffer,
-  jobKillTool,
-  jobListTool,
-  jobOutputTool,
+  createJobKillTool,
+  createJobListTool,
+  createJobOutputTool,
 } from '@codingcode/jobs';
 import { EventSinkLayer } from '@codingcode/sink';
 import { MailboxLayer, MailboxService } from '@codingcode/mailbox';
@@ -34,6 +34,16 @@ function makeJobsRuntime() {
     jobsLayer
   );
   return ManagedRuntime.make(fullLayer);
+}
+
+async function makeJobsBoundTools(rt: ReturnType<typeof makeJobsRuntime>) {
+  const reg = await rt.runPromise(JobRegistryService);
+  return {
+    bashTool: createBashTool(reg),
+    jobKillTool: createJobKillTool(reg),
+    jobListTool: createJobListTool(reg),
+    jobOutputTool: createJobOutputTool(reg),
+  };
 }
 
 function extractJobId(text: string): string {
@@ -91,6 +101,7 @@ describe('Utf8RingBuffer and background jobs lifecycle', () => {
   it('runs background command, isolates owner sessions, and delivers JobSettlementEvent to mailbox', async () => {
     const rt = makeJobsRuntime();
     try {
+      const { bashTool, jobListTool, jobOutputTool } = await makeJobsBoundTools(rt);
       const state = await rt.runPromise(
         Effect.gen(function* () {
           const session = yield* SessionService;
@@ -168,6 +179,7 @@ describe('Utf8RingBuffer and background jobs lifecycle', () => {
   it('promotes foreground command to background job on timeout without killing it', async () => {
     const rt = makeJobsRuntime();
     try {
+      const { bashTool, jobOutputTool } = await makeJobsBoundTools(rt);
       const ctx = {
         session: { cwd: workspaceDir, sessionId: 'promote-sess' },
         model: 'test-model',
@@ -204,6 +216,7 @@ describe('Utf8RingBuffer and background jobs lifecycle', () => {
   it('yields early from job_output wait when user submits steer input, then terminates via job_kill', async () => {
     const rt = makeJobsRuntime();
     try {
+      const { bashTool, jobKillTool, jobOutputTool } = await makeJobsBoundTools(rt);
       const sessionId = 'steer-sess';
       const ctx = {
         session: { cwd: workspaceDir, sessionId },
@@ -270,6 +283,7 @@ describe('Utf8RingBuffer and background jobs lifecycle', () => {
   }, 20_000);
 
   it('appends sandbox hint on non-escalated permission/network failure and omits it when escalated', async () => {
+    const bashTool = createBashTool();
     const defaultPolicy = {
       ...testSandboxPolicy(workspaceDir, 'unrestricted'),
       mode: 'workspace-write' as const,

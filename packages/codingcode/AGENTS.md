@@ -90,7 +90,7 @@
 | `memory` | `.codingcode/memory.md` 加载注入、会话结束原子提取及 `memory_read` / `memory_write` 工具 |
 | `context` | JSONL 事件流到模型消息的投影，以及基于事件 `compactable` 戳记的微压缩与 LLM 摘要压缩 |
 | `agent` | 手写 ReAct 循环、系统提示词组装、step 边界与收尾前 steer/mailbox 吸收、回合内提权目录留存、停止钩子续行 |
-| `subagent` | 子智能体角色裁剪（`explorer`/`worker`/`reviewer`）、Git `worktree` 隔离、批量派发（`spawn_agents_batch`）、多项等待（`wait_agent`）、恢复、通信与超长报告归档 |
+| `subagent` | 子智能体并发委派、批量派发（`spawn_agents_batch`）、多项等待（`wait_agent`）、恢复、通信与超长报告归档 |
 | `scheduler` | `~/.codingcode/automations.yaml` 持久化、`fs.watch` 防抖热重载同步与 Cron 定时自动会话触发 |
 | `http` | `@effect/platform` 路由、SSE 帧封套（`Envelope`/`Frame`）编码与保活、错误状态码映射 |
 | `app` | `layer.ts` 全量 Effect Layer 装配、`cli.ts` 动态端口 HTTP 服务启动入口、后端单文件打包脚本 |
@@ -102,13 +102,13 @@
 | 你想做什么 | 去哪里 |
 |---|---|
 | 改 ReAct 主循环、step 边界吸收或系统提示词 | `agent/src/agent.ts`、`agent/src/prompt.ts` |
-| 新增或修改内置工具 | 对应域包（`tool` / `fs` / `bash` / `jobs` / `web` / `browser` / `ptc` / `todo` / `askuser` / `subagent` / `skill` / `memory` / `checkpoint`）定义工具，并在 `app/src/layer.ts` 并入 `makeToolRegistryLayer` |
+| 新增或修改内置工具 | 对应域包（`tool` / `fs` / `bash` / `jobs` / `web` / `browser` / `ptc` / `todo` / `askuser` / `subagent` / `skill` / `memory` / `checkpoint`）定义工具（有服务依赖的通过 `make*Tools` 构造期注入），并在 `app/src/layer.ts` 并入 `BuiltinToolsLayer` |
 | 改审批顺序、高危拦截或沙箱提权确认 | `approval/src/approval.ts`、`approval/src/rule-engine.ts`、`bash/src/exec.ts` |
 | 改沙箱模式推导、目录越界或网络白名单 | `sandbox/src/policy.ts`、`sandbox/src/file-boundary.ts`、`sandbox/src/network.ts` |
 | 改后台任务环形缓冲、游标读取或结算通知 | `jobs/src/ring-buffer.ts`、`jobs/src/jobs.ts`、`jobs/src/tools.ts` |
 | 改回合状态转移、并发冲突或 steer 唤醒 | `turn/src/registry.ts` |
 | 改 SSE 出站帧结构 | `sink/src/types.ts`（帧体）+ `http/src/frame-io.ts`（封套），并同步检查 `packages/sdk/src/decode.ts` 与桌面端 `frame-reducer.ts` |
-| 改子智能体角色、Worktree 隔离或结果回注 | `subagent/src/registry.ts`、`subagent/src/tools/` |
+| 改子智能体委派、批量派发或结果回注 | `subagent/src/registry.ts`、`subagent/src/tools/` |
 | 改上下文预算、微压缩或 LLM 摘要压缩 | `context/src/context.ts` |
 | 改会话 JSONL 事件格式或历史折叠 | `session/src/`（注意同步 `@codingcode/sdk` 的类型重导出与桌面端渲染） |
 | 改 `config.yaml` 配置字段与默认值 | `infra/src/config.ts` |

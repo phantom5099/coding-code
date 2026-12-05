@@ -5,10 +5,13 @@ import { tmpdir } from 'os';
 import { Effect } from 'effect';
 import {
   FileObservationLayer,
-  applyPatchTool,
-  readFileTool,
+  FileObservationService,
+  createApplyPatchTool,
+  createReadFileTool,
 } from '@codingcode/fs';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
+
+const applyPatchTool = createApplyPatchTool();
 
 describe('apply_patch V4A semantics and FileObservation CAS', () => {
   let workspaceDir: string;
@@ -210,18 +213,21 @@ describe('apply_patch V4A semantics and FileObservation CAS', () => {
     const ctx = makeCtx('cas-session');
 
     const program = Effect.gen(function* () {
+      const obs = yield* FileObservationService;
+      const casApplyPatchTool = createApplyPatchTool(obs);
+      const casReadFileTool = createReadFileTool(obs);
       const unreadAttempt = yield* Effect.either(
-        applyPatchTool.execute(
+        casApplyPatchTool.execute(
           { patch: '*** Begin Patch\n*** Update File: guarded.txt\n@@\n-v1\n+v2\n*** End Patch' },
           ctx
         )
       );
 
-      yield* readFileTool.execute({ path: 'guarded.txt', offset: 1, limit: 50 }, ctx);
+      yield* casReadFileTool.execute({ path: 'guarded.txt', offset: 1, limit: 50 }, ctx);
       writeFileSync(target, 'external-edit\n', 'utf8');
 
       const staleAttempt = yield* Effect.either(
-        applyPatchTool.execute(
+        casApplyPatchTool.execute(
           {
             patch:
               '*** Begin Patch\n*** Update File: guarded.txt\n@@\n-external-edit\n+v2\n*** End Patch',
@@ -230,15 +236,15 @@ describe('apply_patch V4A semantics and FileObservation CAS', () => {
         )
       );
 
-      yield* readFileTool.execute({ path: 'guarded.txt', offset: 1, limit: 50 }, ctx);
-      yield* applyPatchTool.execute(
+      yield* casReadFileTool.execute({ path: 'guarded.txt', offset: 1, limit: 50 }, ctx);
+      yield* casApplyPatchTool.execute(
         {
           patch:
             '*** Begin Patch\n*** Update File: guarded.txt\n@@\n-external-edit\n+v2\n*** End Patch',
         },
         ctx
       );
-      yield* applyPatchTool.execute(
+      yield* casApplyPatchTool.execute(
         { patch: '*** Begin Patch\n*** Update File: guarded.txt\n@@\n-v2\n+v3\n*** End Patch' },
         ctx
       );

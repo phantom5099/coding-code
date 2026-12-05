@@ -3,11 +3,11 @@ import { existsSync, realpathSync } from 'fs';
 import { mkdir, readFile, rename, rm, unlink, writeFile } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { basename, dirname, join, relative, resolve } from 'path';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
 import { AgentError, normalizePath } from '@codingcode/util';
 import { defineTool, type ToolExecCtx } from '@codingcode/tool';
 import { resolveFileTarget } from '@codingcode/sandbox';
-import { FileObservationService, sha256Hex } from './observation.js';
+import { type FileObservationShape, sha256Hex } from './observation.js';
 
 const BEGIN_PATCH = '*** Begin Patch';
 const END_PATCH = '*** End Patch';
@@ -484,7 +484,8 @@ const applyPatchParams = z.object({
     ),
 });
 
-export const applyPatchTool = defineTool({
+export const createApplyPatchTool = (obs?: FileObservationShape) =>
+  defineTool({
   name: 'apply_patch',
   concurrencySafe: false,
   compactable: false,
@@ -508,7 +509,6 @@ export const applyPatchTool = defineTool({
       const baseCwd = ctx.session.cwd;
       const sessionId = ctx.session.sessionId;
       const policy = ctx.sandboxPolicy;
-      const obsOpt = yield* Effect.serviceOption(FileObservationService);
 
       const hunks = yield* Effect.try({
         try: () => parseV4APatch(patch),
@@ -534,8 +534,8 @@ export const applyPatchTool = defineTool({
               throw new AgentError('TOOL_EXECUTION_FAILED', `File does not exist: ${label}`);
             }
             const diskBuf = await readFile(resolvedPath);
-            if (Option.isSome(obsOpt) && sessionId && !verifiedExisting.has(resolvedPath)) {
-              const observed = obsOpt.value.get(sessionId, resolvedPath);
+            if (obs && sessionId && !verifiedExisting.has(resolvedPath)) {
+              const observed = obs.get(sessionId, resolvedPath);
               if (!observed) {
                 throw new AgentError(
                   'TOOL_EXECUTION_FAILED',
@@ -662,14 +662,14 @@ export const applyPatchTool = defineTool({
           for (const commit of planned) {
             for (const w of commit.writes) {
               await atomicWriteFile(w.targetPath, w.content);
-              if (Option.isSome(obsOpt) && sessionId) {
-                obsOpt.value.record(sessionId, w.targetPath, sha256Hex(w.content));
+              if (obs && sessionId) {
+                obs.record(sessionId, w.targetPath, sha256Hex(w.content));
               }
             }
             for (const del of commit.deletes) {
               await unlink(del).catch(() => undefined);
-              if (Option.isSome(obsOpt) && sessionId) {
-                obsOpt.value.forget(sessionId, del);
+              if (obs && sessionId) {
+                obs.forget(sessionId, del);
               }
             }
           }

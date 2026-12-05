@@ -16,9 +16,9 @@ import type {
 } from './types.js';
 
 export interface ToolRegistryShape {
-  register(...definitions: ToolDefinition<any, any>[]): void;
-  get(name: string, allowedTools?: ReadonlySet<string>): ToolDefinition<any, any> | undefined;
-  list(allowedTools?: ReadonlySet<string>): ToolDefinition<any, any>[];
+  register(...definitions: ToolDefinition<any>[]): void;
+  get(name: string, allowedTools?: ReadonlySet<string>): ToolDefinition<any> | undefined;
+  list(allowedTools?: ReadonlySet<string>): ToolDefinition<any>[];
   describe(allowedTools?: ReadonlySet<string>): ToolDescription[];
 }
 

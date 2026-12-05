@@ -4,8 +4,11 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'fs'
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
-import { readFileTool, applyPatchTool, searchTool, globTool } from '@codingcode/fs';
+import { createReadFileTool, createApplyPatchTool, searchTool, globTool } from '@codingcode/fs';
 import { testSandboxPolicy } from '../../../helpers/sandbox.js';
+
+const readFileTool = createReadFileTool();
+const applyPatchTool = createApplyPatchTool();
 
 describe('tools/domains/fs projectPath isolation', () => {
   let globalDir: string;

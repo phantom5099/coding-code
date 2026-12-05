@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError } from '@codingcode/util';
 import { defineTool, type ToolDefinition } from '@codingcode/tool';
 import { JobRegistryService } from './port.js';
 import type { JobSummary } from './types.js';
+
+type JobRegistryShape = Context.Tag.Service<typeof JobRegistryService>;
 
 function formatJobHeader(summary: JobSummary, waitReason?: string, droppedBytes = 0): string {
   const parts = [
@@ -43,90 +46,101 @@ const jobOutputParams = z.object({
     .describe('Maximum unread UTF-8 bytes to read from the job cursor'),
 });
 
-export const jobOutputTool = defineTool<JobRegistryService, typeof jobOutputParams>({
-  name: 'job_output',
-  concurrencySafe: true,
-  compactable: true,
-  approval: { action: 'other' },
-  description:
-    'Read incremental unread output from a background job cursor, optionally waiting for settlement or user steer.',
-  parameters: jobOutputParams,
-  execute: ({ job_id, wait, timeout_ms, max_bytes }, ctx) =>
-    Effect.gen(function* () {
-      const ownerSessionId = ctx?.session?.sessionId;
-      if (!ownerSessionId) {
-        return yield* Effect.fail(
-          new AgentError('TOOL_EXECUTION_FAILED', 'job_output requires an active session')
-        );
-      }
-      const registry = yield* JobRegistryService;
-      const res = yield* registry.readOutput(ownerSessionId, job_id, {
-        wait,
-        timeoutMs: timeout_ms,
-        maxBytes: max_bytes,
-        signal: ctx?.signal,
-      });
-      const header = formatJobHeader(res.summary, res.waitReason, res.droppedBytes);
-      return res.output ? `${header}\n\nOutput:\n${res.output}` : `${header}\n\n(no new unread output)`;
-    }),
-});
+export const createJobOutputTool = (registry: JobRegistryShape) =>
+  defineTool({
+    name: 'job_output',
+    concurrencySafe: true,
+    compactable: true,
+    approval: { action: 'other' },
+    description:
+      'Read incremental unread output from a background job cursor, optionally waiting for settlement or user steer.',
+    parameters: jobOutputParams,
+    execute: ({ job_id, wait, timeout_ms, max_bytes }, ctx) =>
+      Effect.gen(function* () {
+        const ownerSessionId = ctx?.session?.sessionId;
+        if (!ownerSessionId) {
+          return yield* Effect.fail(
+            new AgentError('TOOL_EXECUTION_FAILED', 'job_output requires an active session')
+          );
+        }
+        const res = yield* registry.readOutput(ownerSessionId, job_id, {
+          wait,
+          timeoutMs: timeout_ms,
+          maxBytes: max_bytes,
+          signal: ctx?.signal,
+        });
+        const header = formatJobHeader(res.summary, res.waitReason, res.droppedBytes);
+        return res.output
+          ? `${header}\n\nOutput:\n${res.output}`
+          : `${header}\n\n(no new unread output)`;
+      }),
+  });
 
 const jobListParams = z.object({});
 
-export const jobListTool = defineTool<JobRegistryService, typeof jobListParams>({
-  name: 'job_list',
-  concurrencySafe: true,
-  compactable: true,
-  approval: { action: 'other' },
-  description: 'List background jobs owned by the current session and their status.',
-  parameters: jobListParams,
-  execute: (_args, ctx) =>
-    Effect.gen(function* () {
-      const ownerSessionId = ctx?.session?.sessionId;
-      if (!ownerSessionId) {
-        return yield* Effect.fail(
-          new AgentError('TOOL_EXECUTION_FAILED', 'job_list requires an active session')
-        );
-      }
-      const registry = yield* JobRegistryService;
-      const items = yield* registry.list(ownerSessionId);
-      if (items.length === 0) return 'No background jobs in this session.';
-      return items
-        .map(
-          (j) =>
-            `- ${j.jobId} [${j.status}${j.exitCode !== null ? `, code=${j.exitCode}` : ''}] unread=${j.unreadBytes}B total=${j.totalBytes}B cmd=${JSON.stringify(j.command)}`
-        )
-        .join('\n');
-    }),
-});
+export const createJobListTool = (registry: JobRegistryShape) =>
+  defineTool({
+    name: 'job_list',
+    concurrencySafe: true,
+    compactable: true,
+    approval: { action: 'other' },
+    description: 'List background jobs owned by the current session and their status.',
+    parameters: jobListParams,
+    execute: (_args, ctx) =>
+      Effect.gen(function* () {
+        const ownerSessionId = ctx?.session?.sessionId;
+        if (!ownerSessionId) {
+          return yield* Effect.fail(
+            new AgentError('TOOL_EXECUTION_FAILED', 'job_list requires an active session')
+          );
+        }
+        const items = yield* registry.list(ownerSessionId);
+        if (items.length === 0) return 'No background jobs in this session.';
+        return items
+          .map(
+            (j) =>
+              `- ${j.jobId} [${j.status}${j.exitCode !== null ? `, code=${j.exitCode}` : ''}] unread=${j.unreadBytes}B total=${j.totalBytes}B cmd=${JSON.stringify(j.command)}`
+          )
+          .join('\n');
+      }),
+  });
 
 const jobKillParams = z.object({
   job_id: z.string().min(1).describe('Background job ID to terminate'),
 });
 
-export const jobKillTool = defineTool<JobRegistryService, typeof jobKillParams>({
-  name: 'job_kill',
-  concurrencySafe: false,
-  compactable: false,
-  approval: { action: 'exec', requiresConfirmation: false },
-  description: 'Terminate a running background job owned by the current session.',
-  parameters: jobKillParams,
-  execute: ({ job_id }, ctx) =>
-    Effect.gen(function* () {
-      const ownerSessionId = ctx?.session?.sessionId;
-      if (!ownerSessionId) {
-        return yield* Effect.fail(
-          new AgentError('TOOL_EXECUTION_FAILED', 'job_kill requires an active session')
-        );
-      }
-      const registry = yield* JobRegistryService;
-      const summary = yield* registry.kill(ownerSessionId, job_id);
-      return `Terminated ${summary.jobId} (status: ${summary.status}).`;
-    }),
-});
+export const createJobKillTool = (registry: JobRegistryShape) =>
+  defineTool({
+    name: 'job_kill',
+    concurrencySafe: false,
+    compactable: false,
+    approval: { action: 'exec', requiresConfirmation: false },
+    description: 'Terminate a running background job owned by the current session.',
+    parameters: jobKillParams,
+    execute: ({ job_id }, ctx) =>
+      Effect.gen(function* () {
+        const ownerSessionId = ctx?.session?.sessionId;
+        if (!ownerSessionId) {
+          return yield* Effect.fail(
+            new AgentError('TOOL_EXECUTION_FAILED', 'job_kill requires an active session')
+          );
+        }
+        const summary = yield* registry.kill(ownerSessionId, job_id);
+        return `Terminated ${summary.jobId} (status: ${summary.status}).`;
+      }),
+  });
 
-export const JOBS_TOOLS: readonly ToolDefinition<any, any>[] = [
-  jobOutputTool,
-  jobListTool,
-  jobKillTool,
+export const createJobsTools = (registry: JobRegistryShape): readonly ToolDefinition<any>[] => [
+  createJobOutputTool(registry),
+  createJobListTool(registry),
+  createJobKillTool(registry),
 ];
+
+export const makeJobsTools: Effect.Effect<
+  readonly ToolDefinition<any>[],
+  never,
+  JobRegistryService
+> = Effect.gen(function* () {
+  const registry = yield* JobRegistryService;
+  return createJobsTools(registry);
+});

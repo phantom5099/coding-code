@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   jsonSchema,
   type AssistantContent,
@@ -16,8 +17,67 @@ import {
   type ToolDescription,
 } from '../types.js';
 
+const WIRE_TOOL_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export interface ToolNameCodec {
+  toWire(canonicalName: string): string;
+  fromWire(wireName: string): string;
+}
+
+// OpenAI / DeepSeek 要求 function.name 满足 ^[a-zA-Z0-9_-]{1,64}$，在协议边界对 `<server>:<tool>` 做双向无损映射
+export function createToolNameCodec(
+  tools?: readonly ToolDescription[],
+  messages?: readonly ResolvedMessage[]
+): ToolNameCodec {
+  const canonicalToWire = new Map<string, string>();
+  const wireToCanonical = new Map<string, string>();
+
+  const register = (canonical: string): string => {
+    if (!canonical) return canonical;
+    const existing = canonicalToWire.get(canonical);
+    if (existing) return existing;
+
+    let candidate = WIRE_TOOL_NAME_RE.test(canonical)
+      ? canonical
+      : canonical
+          .replace(/:/g, '__')
+          .replace(/[^a-zA-Z0-9_-]/g, '_')
+          .replace(/^_+|_+$/g, '') || 'tool';
+
+    if (
+      candidate.length > 64 ||
+      (wireToCanonical.has(candidate) && wireToCanonical.get(candidate) !== canonical)
+    ) {
+      const hash = createHash('sha256').update(canonical).digest('hex').slice(0, 8);
+      const prefix = candidate.slice(0, 55).replace(/_+$/, '') || 'tool';
+      candidate = `${prefix}_${hash}`;
+    }
+
+    canonicalToWire.set(canonical, candidate);
+    wireToCanonical.set(candidate, canonical);
+    return candidate;
+  };
+
+  for (const t of tools ?? []) register(t.name);
+  for (const m of messages ?? []) {
+    if (m.role === 'assistant' && Array.isArray(m.tool_calls)) {
+      for (const tc of m.tool_calls) {
+        if (tc.name) register(tc.name);
+      }
+    } else if (m.role === 'tool' && m.tool_name) {
+      register(m.tool_name);
+    }
+  }
+
+  return {
+    toWire: (canonicalName) => register(canonicalName),
+    fromWire: (wireName) => wireToCanonical.get(wireName) ?? wireName,
+  };
+}
+
 export interface ConvertMessagesOptions {
   readonly vision?: boolean;
+  readonly toolNameCodec?: ToolNameCodec;
 }
 
 function extractBase64(dataUrl: string): string {
@@ -76,6 +136,8 @@ export function convertMessages(
   opts?: ConvertMessagesOptions
 ): ModelMessage[] {
   const vision = opts?.vision ?? true;
+  const codec = opts?.toolNameCodec;
+  const toWire = (name: string) => (codec ? codec.toWire(name) : name);
   return messages.map((m): ModelMessage => {
     switch (m.role) {
       case 'assistant': {
@@ -92,7 +154,7 @@ export function convertMessages(
             content.push({
               type: 'tool-call',
               toolCallId: tc.id ?? 'unknown',
-              toolName: tc.name ?? 'unknown',
+              toolName: toWire(tc.name ?? 'unknown'),
               input: tc.arguments ?? {},
             });
           }
@@ -107,7 +169,7 @@ export function convertMessages(
               {
                 type: 'tool-result',
                 toolCallId: m.tool_call_id,
-                toolName: m.tool_name || '',
+                toolName: toWire(m.tool_name || ''),
                 output: buildToolOutput(m.content, m.status, vision),
               },
             ],
@@ -136,14 +198,25 @@ export function convertMessages(
   });
 }
 
-export function convertTools(tools?: readonly ToolDescription[]): ToolSet | undefined {
+export interface ConvertToolsOptions {
+  readonly allowStrict?: boolean;
+  readonly toolNameCodec?: ToolNameCodec;
+}
+
+export function convertTools(
+  tools?: readonly ToolDescription[],
+  opts?: ConvertToolsOptions
+): ToolSet | undefined {
   if (!tools || tools.length === 0) return undefined;
+  const allowStrict = opts?.allowStrict ?? true;
+  const codec = opts?.toolNameCodec;
   const result: ToolSet = {};
   for (const t of tools) {
-    result[t.name] = {
+    const wireName = codec ? codec.toWire(t.name) : t.name;
+    result[wireName] = {
       description: t.description,
       inputSchema: jsonSchema(t.parameters),
-      ...(t.strict !== undefined ? { strict: t.strict } : {}),
+      ...(allowStrict && t.strict !== undefined ? { strict: t.strict } : {}),
     };
   }
   return result;

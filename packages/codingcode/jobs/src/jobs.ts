@@ -164,10 +164,10 @@ export const JobRegistryLayer = Layer.scoped(
         session
           .appendEvent(rec.owner, event)
           .pipe(
-            Effect.ignore,
             Effect.andThen(
-              mailbox.offer({ recipientSessionId: rec.owner.sessionId, item: event }).pipe(Effect.ignore)
-            )
+              mailbox.offer({ recipientSessionId: rec.owner.sessionId, item: event })
+            ),
+            Effect.ignore
           )
       );
     };
@@ -321,7 +321,11 @@ export const JobRegistryLayer = Layer.scoped(
     const disposeOwner = (ownerSessionId: string): Effect.Effect<void> =>
       Effect.sync(() => {
         for (const [id, rec] of jobs) {
-          if (rec.owner.sessionId !== ownerSessionId) continue;
+          const matchesOwner =
+            rec.owner.sessionId === ownerSessionId ||
+            rec.owner.parentSessionId === ownerSessionId ||
+            Boolean(rec.owner.parentChain?.includes(ownerSessionId));
+          if (!matchesOwner) continue;
           if (rec.status === 'running') {
             rec.killedByUser = true;
             terminateProcessTree(rec.proc);

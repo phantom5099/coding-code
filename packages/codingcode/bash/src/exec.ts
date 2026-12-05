@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { delimiter, join } from 'path';
-import { Effect, Option } from 'effect';
+import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { defineTool } from '@codingcode/tool';
 import { AgentError } from '@codingcode/util';
 import {
@@ -10,7 +11,7 @@ import {
   resolveFileTarget,
   type DangerousOperation,
 } from '@codingcode/sandbox';
-import { JobRegistryService, detectSandboxDenialHint } from '@codingcode/jobs';
+import { type JobRegistryService, detectSandboxDenialHint } from '@codingcode/jobs';
 
 const HEAD_BUDGET_BYTES = 15 * 1024;
 const TAIL_BUDGET_BYTES = 45 * 1024;
@@ -129,7 +130,10 @@ const bashParams = z.object({
     .describe('Short reason shown to the user when sandbox_permissions="require_escalated"'),
 });
 
-export const bashTool = defineTool({
+export const createBashTool = (
+  jobRegistry?: Context.Tag.Service<typeof JobRegistryService>
+) =>
+  defineTool({
   name: 'execute_command',
   concurrencySafe: false,
   compactable: true,
@@ -178,8 +182,7 @@ export const bashTool = defineTool({
         );
       }
       const sessionLoc = ctx.session;
-      const jobRegistryOpt = yield* Effect.serviceOption(JobRegistryService);
-      if (run_in_background && Option.isNone(jobRegistryOpt)) {
+      if (run_in_background && !jobRegistry) {
         return yield* Effect.fail(
           new AgentError('TOOL_EXECUTION_FAILED', 'Background job registry is unavailable')
         );
@@ -211,7 +214,7 @@ export const bashTool = defineTool({
       let cleanupOwnedByCaller = true;
 
       return yield* Effect.gen(function* () {
-        if (run_in_background && Option.isSome(jobRegistryOpt)) {
+        if (run_in_background && jobRegistry) {
           const [program, ...argv] = confined.argv;
           const proc = spawn(program!, argv, {
             shell: false,
@@ -220,7 +223,7 @@ export const bashTool = defineTool({
             stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true,
           });
-          const summary = yield* jobRegistryOpt.value.adopt({
+          const summary = yield* jobRegistry.adopt({
             owner: sessionLoc,
             command,
             cwd: workDir,
@@ -385,9 +388,9 @@ export const bashTool = defineTool({
           return outcome.text;
         }
 
-        if (Option.isSome(jobRegistryOpt)) {
+        if (jobRegistry) {
           const adopted = yield* Effect.either(
-            jobRegistryOpt.value.adopt({
+            jobRegistry.adopt({
               owner: sessionLoc,
               command,
               cwd: workDir,

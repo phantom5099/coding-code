@@ -5,7 +5,6 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { useTempHome } from '../helpers/temp-home.js';
 import { AgentLayer } from '@codingcode/agent';
-import { ToolEnvLayer } from '@codingcode/agent';
 import { SubagentRunnerLayer } from '@codingcode/subagent';
 import { SubagentRunnerService } from '@codingcode/subagent';
 import { ApprovalService } from '@codingcode/approval';
@@ -170,8 +169,7 @@ const AgentDeps = Layer.mergeAll(
   } as any),
   HookMock,
   McpMock,
-  TodoMock,
-  ToolEnvLayer
+  TodoMock
 );
 
 const AgentWired = AgentLayer.pipe(Layer.provide(AgentDeps as any));

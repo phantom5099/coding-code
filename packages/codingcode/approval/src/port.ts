@@ -23,6 +23,7 @@ export interface ApprovalRequest {
   readonly prepared: PreparedToolCall;
   readonly session: SessionKey;
   readonly permissionMode?: PermissionMode;
+  readonly delegated?: boolean;
 }
 
 export interface ApprovalShape {

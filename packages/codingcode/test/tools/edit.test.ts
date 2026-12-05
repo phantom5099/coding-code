@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
-import { applyPatchTool } from '@codingcode/fs';
+import { createApplyPatchTool } from '@codingcode/fs';
+
+const applyPatchTool = createApplyPatchTool();
 import { writeFile, readFile, rm } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';

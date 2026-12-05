@@ -9,7 +9,7 @@ import {
   sniffMediaMime,
   type PermissionMode,
 } from '@codingcode/util';
-import { AgentService, ToolEnvPort, type RunTurnOptions, type SandboxConfig } from './port.js';
+import { AgentService, type RunTurnOptions, type SandboxConfig } from './port.js';
 import { ApprovalService } from '@codingcode/approval';
 import { CheckpointService } from '@codingcode/checkpoint';
 import { ContextService } from '@codingcode/context';
@@ -120,7 +120,6 @@ export const AgentLayer = Layer.effect(
     const memory = yield* MemoryService;
     const llm = yield* LLMService;
     const rules = yield* RulesService;
-    const toolEnvPort = yield* ToolEnvPort;
 
     const flushMemoryInBackground = (locator: SessionKey, model: string) =>
       Effect.forkDaemon(
@@ -203,8 +202,6 @@ export const AgentLayer = Layer.effect(
           }
           state.memorySnapshot = yield* memory.loadMemoryForPrompt(state.cwd);
 
-          const toolEnv = yield* toolEnvPort.getToolEnv();
-
           yield* assertMediaAllowed(input, model);
           const parts = yield* session.materializeInput(state, input);
           yield* session.recordUser(state, parts);
@@ -249,7 +246,7 @@ export const AgentLayer = Layer.effect(
             systemPrompt: opts.subagent?.systemPrompt,
             emit,
           });
-          const fiber = Effect.runFork(toolEnv.provide(program));
+          const fiber = Effect.runFork(program);
           if (opts.signal) {
             opts.signal.addEventListener('abort', () => Effect.runFork(Fiber.interrupt(fiber)), {
               once: true,
@@ -319,6 +316,7 @@ export const AgentLayer = Layer.effect(
           rules: rulesText,
           customSystemPrompt: loop.systemPrompt ?? BUILD_PROMPT,
           availableSkills,
+          isSubagent: Boolean(state.parentSessionId),
         });
 
         const memoryBlock = state.memorySnapshot;
@@ -543,9 +541,17 @@ export const AgentLayer = Layer.effect(
             context: execCtx,
             toolLookup,
           });
-          const escalationDecisions = yield* approval.evaluateEscalationBatch(
-            preparedBatch.escalations.map(({ request }) => request)
-          );
+          // 子会话无独立交互审批订阅者，任何落入提权队列的请求直接确定性拒绝，避免挂死
+          const escalationDecisions = state.parentSessionId
+            ? preparedBatch.escalations.map(() => ({
+                type: 'deny' as const,
+                reason:
+                  'Delegated subagent permission scope is fixed at startup and cannot request interactive sandbox escalation',
+                source: 'permission-mode',
+              }))
+            : yield* approval.evaluateEscalationBatch(
+                preparedBatch.escalations.map(({ request }) => request)
+              );
           const escalatedCalls = preparedBatch.escalations
             .filter((_, index) => escalationDecisions[index]?.type === 'allow')
             .map(({ prepared, request }) => {
@@ -558,6 +564,7 @@ export const AgentLayer = Layer.effect(
               prepared,
               session: sessionKey,
               permissionMode,
+              delegated: Boolean(state.parentSessionId),
             }))
           );
           const approvedCalls = [

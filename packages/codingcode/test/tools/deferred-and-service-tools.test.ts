@@ -3,20 +3,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { Effect, Layer } from 'effect';
-import { CheckpointService, workspaceDiffTool } from '@codingcode/checkpoint';
+import { createWorkspaceDiffTool } from '@codingcode/checkpoint';
 import { HookService } from '@codingcode/hook';
-import { McpService } from '@codingcode/mcp';
 import { memoryReadTool, memoryWriteTool } from '@codingcode/memory';
 import { projectSessionsDir } from '@codingcode/session';
-import { SkillLayer, useSkillTool } from '@codingcode/skill';
+import { SkillLayer, SkillService, createUseSkillTool } from '@codingcode/skill';
 import { TodoLayer, TodoService } from '@codingcode/todo';
 import {
   ToolExecutorLayer,
   ToolExecutorService,
-  listMcpResourcesTool,
+  createListMcpResourcesTool,
   makeToolRegistryLayer,
-  readMcpResourceTool,
-  toolSearchTool,
+  createReadMcpResourceTool,
+  createToolSearchTool,
 } from '@codingcode/tool';
 import { ALL_BUILTIN_TOOLS } from '../helpers/builtin-tools.js';
 import { useTempProjectBase } from '../helpers/project-base.js';
@@ -56,6 +55,7 @@ describe('tool_search deferred activation, Todo disk persistence, and service to
         });
         const initial = catalog.tools.map((t) => t.name);
 
+        const toolSearchTool = createToolSearchTool(exec);
         yield* toolSearchTool.execute(
           { query: 'browser' },
           { session: { cwd: workspaceDir, sessionId: 'defer-sess-1' }, model: 'test-model' }
@@ -114,12 +114,14 @@ describe('tool_search deferred activation, Todo disk persistence, and service to
       sandboxPolicy: testSandboxPolicy(workspaceDir),
     };
 
-    const content = (await Effect.runPromise(
-      useSkillTool.execute({ name: 'automation' }, ctx).pipe(Effect.provide(SkillLayer))
-    )) as string;
-
-    const badExit = await Effect.runPromiseExit(
-      useSkillTool.execute({ name: 'nonexistent-skill' }, ctx).pipe(Effect.provide(SkillLayer))
+    const { content, badExit } = await Effect.runPromise(
+      Effect.gen(function* () {
+        const svc = yield* SkillService;
+        const useSkillTool = createUseSkillTool(svc);
+        const loaded = (yield* useSkillTool.execute({ name: 'automation' }, ctx)) as string;
+        const exit = yield* Effect.exit(useSkillTool.execute({ name: 'nonexistent-skill' }, ctx));
+        return { content: loaded, badExit: exit };
+      }).pipe(Effect.provide(SkillLayer))
     );
 
     expect(content).toContain('automations.yaml');
@@ -157,7 +159,7 @@ describe('tool_search deferred activation, Todo disk persistence, and service to
       sandboxPolicy: testSandboxPolicy(workspaceDir),
     };
 
-    const mockCheckpoint = Layer.succeed(CheckpointService, {
+    const workspaceDiffTool = createWorkspaceDiffTool({
       getCheckpointDiff: (_target: unknown, turnId?: number) =>
         Effect.succeed({
           turnId: turnId ?? 3,
@@ -174,13 +176,13 @@ describe('tool_search deferred activation, Todo disk persistence, and service to
     } as any);
 
     const diffOut = (await Effect.runPromise(
-      workspaceDiffTool.execute({ turn_id: 2 }, ctx).pipe(Effect.provide(mockCheckpoint))
+      workspaceDiffTool.execute({ turn_id: 2 }, ctx)
     )) as string;
     expect(diffOut).toContain('Turn: 2');
     expect(diffOut).toContain('M src/index.ts (+1 -1)');
     expect(diffOut).toContain('+new');
 
-    const mockMcp = Layer.succeed(McpService, {
+    const mockMcp = {
       listResources: () =>
         Effect.succeed([
           {
@@ -192,15 +194,13 @@ describe('tool_search deferred activation, Todo disk persistence, and service to
         ]),
       readResource: (_cwd: string, server: string, uri: string) =>
         Effect.succeed(`# Content from ${server}: ${uri}`),
-    } as any);
+    } as any;
+    const listMcpResourcesTool = createListMcpResourcesTool(mockMcp);
+    const readMcpResourceTool = createReadMcpResourceTool(mockMcp);
 
-    const listOut = (await Effect.runPromise(
-      listMcpResourcesTool.execute({}, ctx).pipe(Effect.provide(mockMcp))
-    )) as string;
+    const listOut = (await Effect.runPromise(listMcpResourcesTool.execute({}, ctx))) as string;
     const readOut = (await Effect.runPromise(
-      readMcpResourceTool
-        .execute({ server: 'docs-srv', uri: 'doc://api/overview' }, ctx)
-        .pipe(Effect.provide(mockMcp))
+      readMcpResourceTool.execute({ server: 'docs-srv', uri: 'doc://api/overview' }, ctx)
     )) as string;
 
     expect(listOut).toContain('[docs-srv] doc://api/overview');

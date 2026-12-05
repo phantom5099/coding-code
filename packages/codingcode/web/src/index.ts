@@ -14,4 +14,4 @@ export {
 } from './providers/search-providers.js';
 export { webFetchTool, webSearchTool };
 
-export const WEB_TOOLS: readonly ToolDefinition<any, any>[] = [webFetchTool, webSearchTool];
+export const WEB_TOOLS: readonly ToolDefinition<any>[] = [webFetchTool, webSearchTool];

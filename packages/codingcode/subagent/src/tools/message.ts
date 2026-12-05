@@ -2,23 +2,30 @@ import { existsSync } from 'fs';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { Effect } from 'effect';
+import type { Context } from 'effect';
 import { AgentError } from '@codingcode/util';
-import { MailboxService } from '@codingcode/mailbox';
+import type { MailboxService } from '@codingcode/mailbox';
 import {
   SUBAGENT_MESSAGE_PREFIX,
-  SessionService,
+  type SessionService,
   resolveRelatedLocator,
   transcriptPathOf,
   type SubagentMessageEvent,
 } from '@codingcode/session';
 import { defineTool } from '@codingcode/tool';
 
+export interface SendMessageDeps {
+  readonly mailbox: Context.Tag.Service<typeof MailboxService>;
+  readonly session: Context.Tag.Service<typeof SessionService>;
+}
+
 const messageParams = z.object({
   sessionId: z.string().min(1).describe('recipient session id'),
   message: z.string().min(1).describe('message body'),
 });
 
-export const sendMessageTool = defineTool<MailboxService | SessionService, typeof messageParams>({
+export const createSendMessageTool = ({ mailbox, session }: SendMessageDeps) =>
+  defineTool({
   name: 'send_message',
   concurrencySafe: true,
   description:
@@ -28,8 +35,6 @@ export const sendMessageTool = defineTool<MailboxService | SessionService, typeo
   parameters: messageParams,
   execute: ({ sessionId, message }, ctx) =>
     Effect.gen(function* () {
-      const mailbox = yield* MailboxService;
-      const session = yield* SessionService;
       const self = ctx?.session;
       if (!ctx || !self?.cwd || !ctx.sandboxPolicy) {
         return yield* Effect.fail(
@@ -63,7 +68,7 @@ export const sendMessageTool = defineTool<MailboxService | SessionService, typeo
         content: `${SUBAGENT_MESSAGE_PREFIX}\n${from}\n${message}`,
       };
 
-      yield* session.appendEvent(recipient, event).pipe(Effect.ignore);
+      yield* session.appendEvent(recipient, event);
       yield* mailbox.offer({ recipientSessionId: sessionId, item: event });
 
       return `delivered to ${sessionId}`;

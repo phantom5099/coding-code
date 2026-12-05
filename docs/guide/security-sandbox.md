@@ -48,7 +48,7 @@ Coding Code 采用**审批决策链（Approval）**与**跨平台沙箱策略（
 
 1. **命令级显式提权**：`execute_command` 默认在 `workspace-write` + 禁网沙箱内运行；若命令因沙箱权限或禁网失败，工具输出会附带 `[Sandbox]` 诊断提示，模型可在确有必要时携带 `sandbox_permissions: 'require_escalated'` 与 `justification` 重新调用，经用户批准后以 `danger-full-access` 执行该命令。
 2. **工作区外路径授权**：当文件检索/读取工具（`read_file`、`list_dir`、`view_image`、`search_code`、`search_files`）或补丁工具（`apply_patch`）访问工作区外的目标路径时，`resolveSandboxPolicy` 自动生成包含对应父目录 `additionalReadableRoots` 或 `additionalWritableRoots` 的提权请求；用户批准后，授权目录在当前回合后续 step 中持续有效。
-3. **只读角色向可写升级**：当基线处于 `read-only` 且无父会话上限锁定时，写操作在 `askBeforeExec` 下会请求升级至 `workspace-write`，其余非放行模式下直接拒绝。
+3. **只读基线向可写升级**：当基线处于 `read-only` 且无父会话上限锁定时，写操作在 `askBeforeExec` 下会请求升级至 `workspace-write`，其余非放行模式下直接拒绝。
 
 ### 3.3 跨平台进程隔离后端
 
@@ -60,7 +60,7 @@ Coding Code 采用**审批决策链（Approval）**与**跨平台沙箱策略（
 
 ### 3.4 子会话、PTC 脚本、MCP 与可执行配置文件保护
 
-- **子智能体不升权与角色收窄**：子会话解析沙箱策略时强制校验 `MODE_RANK[child] <= MODE_RANK[parent]`，任何试图超越父会话沙箱等级的请求一律拒绝；`explorer` 与 `reviewer` 角色进一步强制锁定为 `read-only` 沙箱与只读工具白名单。
+- **子智能体定界免审与不升权**：子智能体作为后台委派会话不弹出交互审批或提问框（`ask_user`），启动时锁定不高于父会话的沙箱模式（`MODE_RANK[child] <= MODE_RANK[parent]`，剥离父会话临时目录授权并继续执行 `tool.approval.pre` 决策钩子）——沙箱边界内的文件读写与受限命令直接执行，越界读写、显式提权（`require_escalated`）及受限沙箱下的外连网络/无头浏览器/非只读 MCP 调用均自动拒绝并由子智能体回禀父会话处理。
 - **PTC 受限脚本**：`execute_script` 始终强制收窄为 `read-only` 且禁网（`network.mode = 'none'`）的沙箱子进程运行。
 - **MCP 动态管理与工具门禁**：非只读外部 MCP 工具（`!readOnlyHint`）在默认 `askBeforeExec` 下走展示完整真实入参的标准审批确认，在 `read-only` 沙箱下直接拒绝；`manage_mcp` 的写操作仅允许顶层交互会话操作当前项目级配置，禁止子智能体及受限沙箱无人值守会话（如 Cron 定时任务）修改。
 - **可执行配置文件防旁路篡改**：`apply_patch` 禁止直接改写 `.codingcode/mcp.yaml`（统一收口至 `manage_mcp`），并禁止子智能体或受限无人值守会话篡改 `.codingcode/hooks.yaml`。

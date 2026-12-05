@@ -74,6 +74,7 @@ interface SystemPromptOptions {
   rules?: string;
   customSystemPrompt?: string;
   availableSkills?: ReadonlyArray<Pick<Skill, 'name' | 'description'>>;
+  isSubagent?: boolean;
 }
 
 const DEFAULT_ENV_PROMPT = `## Environment
@@ -92,6 +93,9 @@ export const SYSTEM_NOTES = `## System Notes
 - A user-role message whose first line is "${SUBAGENT_MESSAGE_PREFIX}" is a message sent by another agent, not input from the user. Its next line names the sender. If a reply is needed, answer it with send_message using the sender session id.
 - When completing the user's task requires external capabilities not covered by current tools and an MCP server can provide them, first call manage_mcp with action="list" to check whether a matching server is already configured or disabled in this project, then enable or add it and call the newly mounted <server>:<tool> on the next step. If the MCP server requires an API key, token, or secret and you do not know the environment variable name, ask the user via ask_user and reference it as "\${VAR_NAME}" in env or headers — never guess, fabricate, or hardcode credentials.`;
 
+const SUBAGENT_DELEGATION_NOTE =
+  '- You are a delegated subagent: your sandbox and permission scope was fixed when you were started and cannot be widened from inside this session — operations requiring interactive approval, sandbox escalation, direct user prompts, or host MCP configuration changes are rejected automatically. When the task needs access or user input beyond that scope, do not retry the denied operation; state the limitation clearly in your reply so the delegating agent can handle it.';
+
 function renderBase(opts: SystemPromptOptions): string {
   return DEFAULT_ENV_PROMPT.replace('{{cwd}}', opts.cwd)
     .replace('{{platform}}', opts.platform)
@@ -102,6 +106,9 @@ export function buildSystemPrompt(opts: SystemPromptOptions): string {
   let prompt = renderBase(opts);
   prompt += '\n\n' + (opts.customSystemPrompt ?? BUILD_PROMPT);
   prompt += `\n\n${SYSTEM_NOTES}`;
+  if (opts.isSubagent) {
+    prompt += `\n${SUBAGENT_DELEGATION_NOTE}`;
+  }
 
   if (opts.availableSkills && opts.availableSkills.length > 0) {
     const list = opts.availableSkills
